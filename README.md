@@ -52,7 +52,10 @@ A short docstring or markdown note next to the code is enough, as long as it is 
 
 ## Suggested additional norms (for approval)
 
-- Use SI units consistently (meters, seconds, radians).
+- Use SI units consistently and document units in code (docstrings/comments near inputs/outputs).
+- Angles must be computed in **radians** in the main code; convert to **degrees** only for display/output.
+- For rotation representation inside algorithms, use **quaternions** (preferred) or **DCM** (also acceptable).
+- Use **Euler angles** only for display/debugging outside the core algorithm logic.
 - Add one minimal reproducible example when introducing a new algorithm/simulation.
 - Open a pull request early and update it as work progresses.
 - Ask for at least one peer review before merging mission-critical changes.
