@@ -1,0 +1,4 @@
+# Shared Python dependencies for this project.
+# Use this file with a local .venv in every branch.
+# Add package pins here as the project grows, for example:
+# numpy==2.1.3
