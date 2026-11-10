@@ -50,7 +50,7 @@ For every **function, algorithm, simulation, or experiment**, document:
 
 A short docstring or markdown note next to the code is enough, as long as it is clear.
 
-## Suggested additional norms (for approval)
+## Additional norms
 
 - Use SI units consistently and document units in code (docstrings/comments near inputs/outputs).
 - Angles must be computed in **radians** in the main code; convert to **degrees** only for display/output.
