@@ -1,0 +1,839 @@
+import argparse
+import csv
+import datetime
+import os
+import re
+import shutil
+import time
+import numpy as np
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib.patches import Polygon, Rectangle
+from matplotlib.path import Path as MplPath
+
+
+class QuadrotorSim:
+    def __init__(self, m=0.027, J_diag=(1.395e-5, 1.395e-5, 2.173e-5)):
+        self.m = float(m)
+        self.J = np.diag(J_diag)
+        self.J_inv = np.linalg.inv(self.J)
+        self.g = 9.81
+        self.e3 = np.array([0.0, 0.0, 1.0])
+
+        self.x = np.zeros(3)
+        self.v = np.zeros(3)
+        self.R = np.eye(3)
+        self.Omega = np.zeros(3)
+
+    def reset(self, x0, v0=None, R0=None, Omega0=None):
+        self.x = np.array(x0, dtype=float).copy()
+        self.v = np.zeros(3) if v0 is None else np.array(v0, dtype=float).copy()
+        self.R = np.eye(3) if R0 is None else np.array(R0, dtype=float).copy()
+        self.Omega = np.zeros(3) if Omega0 is None else np.array(Omega0, dtype=float).copy()
+
+    @staticmethod
+    def hat_map(v):
+        return np.array([
+            [0.0, -v[2], v[1]],
+            [v[2], 0.0, -v[0]],
+            [-v[1], v[0], 0.0],
+        ], dtype=float)
+
+    def step(self, f, M, dt):
+        x_dot = self.v
+        v_dot = -self.g * self.e3 + (f / self.m) * (self.R @ self.e3)
+        R_dot = self.R @ self.hat_map(self.Omega)
+        Omega_dot = self.J_inv @ (M - np.cross(self.Omega, self.J @ self.Omega))
+
+        self.x = self.x + x_dot * dt
+        self.v = self.v + v_dot * dt
+        self.R = self.R + R_dot * dt
+        self.Omega = self.Omega + Omega_dot * dt
+
+        U, _, Vt = np.linalg.svd(self.R)
+        self.R = U @ Vt
+
+
+class GeometricController:
+    def __init__(self, m=0.027, J_diag=(1.395e-5, 1.395e-5, 2.173e-5)):
+        self.m = float(m)
+        self.J = np.diag(J_diag)
+        self.g = 9.81
+        self.e3 = np.array([0.0, 0.0, 1.0])
+
+        self.kx = 8.0 * self.m
+        self.kv = 4.2 * self.m
+        self.kR = 0.0018
+        self.kOmega = 0.0004
+        self.max_thrust = 0.60
+
+    @staticmethod
+    def vee_map(M):
+        return np.array([M[2, 1], M[0, 2], M[1, 0]], dtype=float)
+
+    def get_control(self, x, v, R, Omega, xd, vd, ad, b1d=None):
+        if b1d is None:
+            b1d = np.array([1.0, 0.0, 0.0])
+
+        ex = x - xd
+        ev = v - vd
+
+        F_des = -self.kx * ex - self.kv * ev + self.m * self.g * self.e3 + self.m * ad
+        norm_F = np.linalg.norm(F_des)
+        if norm_F < 1e-6:
+            b3d = self.e3.copy()
+        else:
+            b3d = F_des / norm_F
+
+        b2d_raw = np.cross(b3d, b1d)
+        if np.linalg.norm(b2d_raw) < 1e-6:
+            b1d = np.array([0.0, 1.0, 0.0])
+            b2d_raw = np.cross(b3d, b1d)
+        b2d = b2d_raw / np.linalg.norm(b2d_raw)
+        b1d_ortho = np.cross(b2d, b3d)
+
+        Rd = np.column_stack((b1d_ortho, b2d, b3d))
+
+        eR = 0.5 * self.vee_map(Rd.T @ R - R.T @ Rd)
+        eOmega = Omega
+
+        f = float(np.dot(F_des, R @ self.e3))
+        f = float(np.clip(f, 0.0, self.max_thrust))
+
+        M = -self.kR * eR - self.kOmega * eOmega + np.cross(Omega, self.J @ Omega)
+        return f, M
+
+
+def generate_smooth_trajectory(t, total_time, start_pos, end_pos):
+    if total_time <= 1e-6 or t >= total_time:
+        return np.array(end_pos, dtype=float), np.zeros(3), np.zeros(3)
+    if t <= 0.0:
+        return np.array(start_pos, dtype=float), np.zeros(3), np.zeros(3)
+
+    tau = t / total_time
+    s = 10.0 * tau**3 - 15.0 * tau**4 + 6.0 * tau**5
+    s_dot = (30.0 * tau**2 - 60.0 * tau**3 + 30.0 * tau**4) / total_time
+    s_ddot = (60.0 * tau - 180.0 * tau**2 + 120.0 * tau**3) / (total_time**2)
+
+    diff = end_pos - start_pos
+    xd = start_pos + s * diff
+    vd = s_dot * diff
+    ad = s_ddot * diff
+    return xd, vd, ad
+
+
+def _extract_polygon_coords(row):
+    candidates = []
+    for key in ("geometry", "geom", "wkt", "polygon", None):
+        if key is None:
+            vals = list(row.values()) if isinstance(row, dict) else []
+        else:
+            vals = [row.get(key)] if isinstance(row, dict) else []
+        for v in vals:
+            if isinstance(v, list):
+                joined = " ".join(str(item) for item in v)
+                if "POLYGON" in joined.upper() or len(v) >= 4:
+                    candidates.append(joined)
+            elif isinstance(v, str) and ("POLYGON" in v.upper() or re.search(r"[-+]?\d+\.\d+\s+[-+]?\d+\.\d+", v)):
+                candidates.append(v)
+
+    for text in candidates:
+        poly_matches = re.findall(r"\(\(([^()]+)\)\)", text)
+        source_str = poly_matches[0] if poly_matches else text
+        nums = [float(val) for val in re.findall(r"[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?", source_str)]
+        if len(nums) >= 6:
+            pts = [(nums[i], nums[i + 1]) for i in range(0, len(nums) - 1, 2)]
+            if len(pts) >= 3:
+                return pts
+    return []
+
+
+def _point_in_any_poly(pt_2d, polys, radius=1e-4):
+    if not polys:
+        return False
+    px, py = float(pt_2d[0]), float(pt_2d[1])
+    for p in polys:
+        bbox = p["bbox"]
+        if bbox[0] - 0.1 <= px <= bbox[1] + 0.1 and bbox[2] - 0.1 <= py <= bbox[3] + 0.1:
+            if p["path"].contains_point((px, py), radius=radius):
+                return True
+    return False
+
+
+def _point_in_door_poly(pt_2d, door_polys):
+    if not door_polys:
+        return False
+    px, py = float(pt_2d[0]), float(pt_2d[1])
+    for dp in door_polys:
+        bbox = dp["bbox"]
+        if bbox[0] - 0.15 <= px <= bbox[1] + 0.15 and bbox[2] - 0.15 <= py <= bbox[3] + 0.15:
+            if dp["path"].contains_point((px, py), radius=0.08):
+                return True
+    return False
+
+
+def _point_to_segment_dist_2d(px, py, ax, ay, bx, by):
+    vx, vy = bx - ax, by - ay
+    wx, wy = px - ax, py - ay
+    seg_len_sq = vx * vx + vy * vy
+    if seg_len_sq < 1e-12:
+        return float(np.hypot(px - ax, py - ay))
+    t = max(0.0, min(1.0, (wx * vx + wy * vy) / seg_len_sq))
+    proj_x = ax + t * vx
+    proj_y = ay + t * vy
+    return float(np.hypot(px - proj_x, py - proj_y))
+
+
+def _min_distance_to_wall_polys(pt_2d, wall_polys):
+    px, py = float(pt_2d[0]), float(pt_2d[1])
+    if not wall_polys:
+        return 999.0
+
+    min_d = 999.0
+    for wpoly in wall_polys:
+        bbox = wpoly["bbox"]
+        if (
+            bbox[0] - 0.5 <= px <= bbox[1] + 0.5
+            and bbox[2] - 0.5 <= py <= bbox[3] + 0.5
+        ):
+            if wpoly["path"].contains_point((px, py), radius=1e-6):
+                return 0.0
+            pts = wpoly["pts"]
+            for i in range(len(pts)):
+                ax, ay = pts[i]
+                bx, by = pts[(i + 1) % len(pts)]
+                d = _point_to_segment_dist_2d(px, py, ax, ay, bx, by)
+                if d < min_d:
+                    min_d = d
+    return min_d
+
+
+def _is_point_free(pt, bounds, wall_polys, door_polys, margin):
+    xmin, xmax, ymin, ymax, zmin, zmax = bounds
+    x, y, z = float(pt[0]), float(pt[1]), float(pt[2])
+
+    if not (
+        xmin + 0.05 <= x <= xmax - 0.05
+        and ymin + 0.05 <= y <= ymax - 0.05
+        and zmin + 0.1 <= z <= zmax - 0.1
+    ):
+        return False
+
+    if _point_in_door_poly((x, y), door_polys):
+        return True
+
+    return _min_distance_to_wall_polys((x, y), wall_polys) >= margin
+
+
+def _segment_free(p1, p2, bounds, wall_polys, door_polys, margin, step_size=0.14):
+    dist = float(np.linalg.norm(p2 - p1))
+    n_steps = max(2, min(40, int(np.ceil(dist / step_size))))
+    for alpha in np.linspace(0.0, 1.0, n_steps + 1):
+        pt = (1.0 - alpha) * p1 + alpha * p2
+        if not _is_point_free(pt, bounds, wall_polys, door_polys, margin):
+            return False
+    return True
+
+
+def _polygon_centroid_2d(pts):
+    arr = np.asarray(pts, dtype=float)
+    return float(np.mean(arr[:, 0])), float(np.mean(arr[:, 1]))
+
+
+def _collect_room_candidates(bounds, room_polys, door_polys, wall_polys, flight_z=1.0, margin=0.03, seed=42):
+    rng = np.random.default_rng(seed)
+    candidates = []
+    interior_polys = list(room_polys) + list(door_polys)
+
+    for poly in interior_polys:
+        cx, cy = _polygon_centroid_2d(poly["pts"])
+        c_pt = np.array([cx, cy, flight_z], dtype=float)
+        if _point_in_any_poly((cx, cy), interior_polys, radius=0.0) and _is_point_free(c_pt, bounds, wall_polys, door_polys, margin):
+            candidates.append(c_pt)
+
+        r_xmin, r_xmax, r_ymin, r_ymax = poly["bbox"]
+        for _ in range(30):
+            sx = rng.uniform(r_xmin, r_xmax)
+            sy = rng.uniform(r_ymin, r_ymax)
+            if _point_in_any_poly((sx, sy), interior_polys, radius=0.0):
+                pt = np.array([sx, sy, flight_z], dtype=float)
+                if _is_point_free(pt, bounds, wall_polys, door_polys, margin):
+                    candidates.append(pt)
+
+    return candidates
+
+
+def plan_rrt_path_with_tree(start, goal, bounds, wall_polys, door_polys=None, margin=0.03, max_iter=5000, step_size=0.55, seed=42):
+    rng = np.random.default_rng(seed)
+    xmin, xmax, ymin, ymax, _, _ = bounds
+    flight_z = float(start[2])
+
+    door_centers = []
+    if door_polys:
+        for dp in door_polys:
+            cx, cy = _polygon_centroid_2d(dp["pts"])
+            door_centers.append(np.array([cx, cy, flight_z], dtype=float))
+
+    nodes = [np.array(start, dtype=float)]
+    parents = [-1]
+    tree_edges = []
+    guided_targets = list(door_centers) + [np.array(goal, dtype=float)]
+
+    for step_i in range(max_iter):
+        r_val = rng.random()
+        if step_i < len(guided_targets) * 15:
+            sample = guided_targets[step_i % len(guided_targets)]
+        elif r_val < 0.30:
+            sample = np.array(goal, dtype=float)
+        elif door_centers and r_val < 0.65:
+            sample = door_centers[int(rng.integers(0, len(door_centers)))]
+        else:
+            sample = np.array([
+                rng.uniform(xmin + 0.1, xmax - 0.1),
+                rng.uniform(ymin + 0.1, ymax - 0.1),
+                flight_z,
+            ], dtype=float)
+
+        nodes_arr = np.asarray(nodes)
+        diffs = nodes_arr[:, :2] - sample[:2]
+        nearest_idx = int(np.argmin(np.sum(diffs * diffs, axis=1)))
+        nearest = nodes[nearest_idx]
+
+        direction = sample - nearest
+        d = float(np.linalg.norm(direction))
+        if d < 1e-6:
+            continue
+        new_pt = nearest + (direction / d) * min(step_size, d)
+        new_pt[2] = flight_z
+
+        if _segment_free(nearest, new_pt, bounds, wall_polys, door_polys, margin):
+            new_idx = len(nodes)
+            nodes.append(new_pt)
+            parents.append(nearest_idx)
+            tree_edges.append((nearest, new_pt))
+
+            if np.linalg.norm(new_pt - goal) <= step_size and _segment_free(new_pt, goal, bounds, wall_polys, door_polys, margin):
+                goal_idx = len(nodes)
+                nodes.append(np.array(goal, dtype=float))
+                parents.append(new_idx)
+                tree_edges.append((new_pt, nodes[goal_idx]))
+
+                path = []
+                curr = goal_idx
+                while curr != -1:
+                    path.append(nodes[curr])
+                    curr = parents[curr]
+                path.reverse()
+                return path, tree_edges
+
+    return None, tree_edges
+
+
+def _polygon_area_2d(pts):
+    arr = np.asarray(pts, dtype=float)
+    if len(arr) < 3:
+        return 0.0
+    x = arr[:, 0]
+    y = arr[:, 1]
+    return 0.5 * abs(float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))))
+
+
+def _build_scene_from_rows(apt_id, rows, default_flight_z=1.0, safety_margin=0.03):
+    all_pts = []
+    room_polys = []
+    wall_polys = []
+    door_polys = []
+    window_polys = []
+    seen_sigs = set()
+
+    for idx, row in enumerate(rows):
+        pts = _extract_polygon_coords(row)
+        if not pts:
+            continue
+
+        area = _polygon_area_2d(pts)
+        if area < 0.005:
+            continue
+
+        sig = tuple((round(p[0], 2), round(p[1], 2)) for p in pts[:6])
+        if sig in seen_sigs:
+            continue
+        seen_sigs.add(sig)
+
+        all_pts.extend(pts)
+        arr = np.asarray(pts, dtype=float)
+        bbox = (float(np.min(arr[:, 0])), float(np.max(arr[:, 0])), float(np.min(arr[:, 1])), float(np.max(arr[:, 1])))
+
+        etype = str(row.get("entity_type") or "").strip().lower()
+        esubtype = str(row.get("entity_subtype") or "").strip().lower()
+        row_text = " ".join(str(v) for v in row.values() if v is not None).lower()
+        label = str(row.get("entity_subtype") or row.get("entity_type") or f"poly_{idx}").strip()
+        poly_obj = {"label": label, "etype": etype, "esubtype": esubtype, "pts": pts, "area": area, "bbox": bbox, "path": MplPath(pts)}
+
+        if "door" in esubtype or "door" in row_text:
+            door_polys.append(poly_obj)
+        elif "window" in esubtype or "window" in row_text:
+            window_polys.append(poly_obj)
+            wall_polys.append(poly_obj)
+        elif etype == "opening" or "opening" in esubtype:
+            door_polys.append(poly_obj)
+        elif etype == "separator" or any(k in esubtype for k in ("wall", "railing", "column", "pillar", "shaft", "stair", "core")):
+            wall_polys.append(poly_obj)
+        elif etype == "area" or any(k in row_text for k in ("room", "kitchen", "bath", "living", "bedroom", "hall", "corridor", "balcony", "area")):
+            room_polys.append(poly_obj)
+        else:
+            room_polys.append(poly_obj)
+
+    if not all_pts:
+        return None
+
+    if not room_polys and (wall_polys or door_polys):
+        room_polys = wall_polys + door_polys
+        wall_polys = []
+
+    xs_all = [p[0] for p in all_pts]
+    ys_all = [p[1] for p in all_pts]
+    xmin_b, xmax_b = min(xs_all), max(xs_all)
+    ymin_b, ymax_b = min(ys_all), max(ys_all)
+
+    if xmax_b - xmin_b < 1.0:
+        xmax_b = xmin_b + 4.0
+    if ymax_b - ymin_b < 1.0:
+        ymax_b = ymin_b + 4.0
+
+    bounds = (xmin_b, xmax_b, ymin_b, ymax_b, 0.0, 2.6)
+    candidates = _collect_room_candidates(
+        bounds, room_polys, door_polys, wall_polys, flight_z=default_flight_z, margin=safety_margin
+    )
+
+    start_pt, goal_pt = None, None
+    if len(candidates) >= 2:
+        c_sorted = sorted(candidates, key=lambda p: p[0])
+        start_pt = c_sorted[0]
+        for pt in reversed(c_sorted):
+            if float(np.linalg.norm(pt[:2] - start_pt[:2])) >= 1.5:
+                goal_pt = pt
+                break
+        if goal_pt is None:
+            goal_pt = c_sorted[-1]
+
+    return {
+        "id": apt_id,
+        "bounds": bounds,
+        "room_polys": room_polys,
+        "wall_polys": wall_polys,
+        "door_polys": door_polys,
+        "window_polys": window_polys,
+        "candidates": candidates,
+        "start": start_pt,
+        "goal": goal_pt,
+        "margin": safety_margin,
+    }
+
+
+def load_apartments_dynamically(dataset_path, selected_ids=None, max_apartments=5):
+    if not os.path.exists(dataset_path):
+        raise FileNotFoundError(f"Dataset path not found: {dataset_path}")
+
+    grouped = {}
+    ordered_ids = []
+
+    with open(dataset_path, "r", encoding="utf-8", errors="ignore", newline="") as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            apt_id = None
+            for key in ("apartment_id", "building_id", "unit_id", "plan_id", "id"):
+                val = row.get(key)
+                if val and str(val).strip():
+                    apt_id = str(val).strip()
+                    break
+            if not apt_id and isinstance(row.get(None), list) and len(row[None]) > 0:
+                first_val = str(row[None][0]).strip()
+                if first_val:
+                    apt_id = first_val
+            if not apt_id:
+                continue
+
+            if selected_ids and apt_id not in selected_ids:
+                continue
+
+            if apt_id not in grouped:
+                if max_apartments is not None and len(ordered_ids) >= max_apartments and not selected_ids:
+                    break
+                grouped[apt_id] = []
+                ordered_ids.append(apt_id)
+
+            grouped[apt_id].append(row)
+
+    scenes = []
+    for apt_id in ordered_ids:
+        scene = _build_scene_from_rows(apt_id, grouped[apt_id])
+        if scene is not None:
+            scenes.append(scene)
+    return scenes
+
+
+def save_result_plot(scene, status, waypoints, tree_edges, history_t, history_x, history_xd, history_err, history_f, min_clearance, out_path):
+    fig = plt.figure(figsize=(14, 9.5), facecolor="white")
+    bounds = scene["bounds"]
+    xmin, xmax, ymin, ymax, _, _ = bounds
+
+    ax1 = fig.add_subplot(2, 2, 1)
+    ax1.set_facecolor("#f8fafc")
+    ax1.add_patch(
+        Rectangle(
+            (xmin, ymin),
+            xmax - xmin,
+            ymax - ymin,
+            fill=False,
+            edgecolor="#0f172a",
+            linewidth=2.0,
+            zorder=2,
+            label="Apartment Bounds",
+        )
+    )
+
+    for r_idx, rpoly in enumerate(scene.get("room_polys", [])):
+        lbl = "Areas / Rooms" if r_idx == 0 else "_nolegend_"
+        ax1.add_patch(
+            Polygon(
+                rpoly["pts"],
+                closed=True,
+                facecolor="#ffffff",
+                edgecolor="#475569",
+                linewidth=1.1,
+                alpha=0.88,
+                zorder=1,
+                label=lbl,
+            )
+        )
+
+    for w_idx, wpoly in enumerate(scene.get("wall_polys", [])):
+        is_win = wpoly in scene.get("window_polys", [])
+        lbl = "Windows (Blocked)" if (is_win and w_idx == 0) else ("Separators / Walls" if not is_win and w_idx == 0 else "_nolegend_")
+        ax1.add_patch(
+            Polygon(
+                wpoly["pts"],
+                closed=True,
+                facecolor="#94a3b8" if is_win else "#64748b",
+                edgecolor="#0f172a",
+                linewidth=1.1,
+                alpha=0.78,
+                zorder=3,
+                label=lbl,
+            )
+        )
+
+    for dp_idx, dpoly in enumerate(scene.get("door_polys", [])):
+        lbl = "Doors (Open Passages)" if dp_idx == 0 else "_nolegend_"
+        ax1.add_patch(
+            Polygon(
+                dpoly["pts"],
+                closed=True,
+                facecolor="#fde047",
+                edgecolor="#b45309",
+                linewidth=1.2,
+                alpha=0.88,
+                zorder=4,
+                label=lbl,
+            )
+        )
+
+    if tree_edges:
+        for e_idx, (p_a, p_b) in enumerate(tree_edges[:400]):
+            lbl = "RRT Tree" if e_idx == 0 else "_nolegend_"
+            ax1.plot([p_a[0], p_b[0]], [p_a[1], p_b[1]], "-", color="#93c5fd", linewidth=0.7, alpha=0.65, zorder=3.5, label=lbl)
+
+    if waypoints is not None and len(waypoints) > 0:
+        wp = np.array(waypoints)
+        ax1.plot(
+            wp[:, 0],
+            wp[:, 1],
+            "--o",
+            color="#d97706",
+            linewidth=1.8,
+            markersize=5,
+            zorder=5,
+            label="RRT Path",
+        )
+    if history_x is not None and len(history_x) > 0:
+        ax1.plot(
+            history_x[:, 0],
+            history_x[:, 1],
+            "-",
+            color="#1d4ed8",
+            linewidth=2.6,
+            zorder=6,
+            label="Actual Trajectory",
+        )
+
+    if scene["start"] is not None:
+        ax1.scatter(
+            scene["start"][0],
+            scene["start"][1],
+            marker="o",
+            s=95,
+            color="#16a34a",
+            edgecolors="black",
+            linewidths=0.9,
+            zorder=7,
+            label="Start",
+        )
+    if scene["goal"] is not None:
+        ax1.scatter(
+            scene["goal"][0],
+            scene["goal"][1],
+            marker="X",
+            s=115,
+            color="#dc2626",
+            edgecolors="black",
+            linewidths=0.8,
+            zorder=7,
+            label="Goal",
+        )
+
+    clr_txt = f" | min_clear={min_clearance:.2f}m" if min_clearance is not None else ""
+    ax1.set_title(f"{scene['id']} — {status}{clr_txt}", fontsize=10.5, fontweight="bold")
+    ax1.set_xlabel("X Position (m)")
+    ax1.set_ylabel("Y Position (m)")
+    ax1.set_aspect("equal", adjustable="datalim")
+    ax1.grid(True, linestyle="--", alpha=0.35)
+    ax1.legend(loc="best", fontsize=8, framealpha=0.92)
+
+    ax2 = fig.add_subplot(2, 2, 2)
+    if history_t is not None and len(history_t) > 0:
+        ax2.plot(history_t, history_x[:, 0], color="#dc2626", linewidth=1.8, label="Actual X")
+        ax2.plot(history_t, history_xd[:, 0], color="#dc2626", linestyle="--", alpha=0.6, label="Ref X")
+        ax2.plot(history_t, history_x[:, 1], color="#16a34a", linewidth=1.8, label="Actual Y")
+        ax2.plot(history_t, history_xd[:, 1], color="#16a34a", linestyle="--", alpha=0.6, label="Ref Y")
+        ax2.plot(history_t, history_x[:, 2], color="#2563eb", linewidth=1.8, label="Actual Z")
+        ax2.plot(history_t, history_xd[:, 2], color="#2563eb", linestyle="--", alpha=0.6, label="Ref Z")
+        ax2.legend(loc="best", fontsize=8, framealpha=0.92)
+    ax2.set_title("Position Tracking Over Time", fontsize=11, fontweight="bold")
+    ax2.set_xlabel("Time (s)")
+    ax2.set_ylabel("Position (m)")
+    ax2.grid(True, linestyle="--", alpha=0.35)
+
+    ax3 = fig.add_subplot(2, 2, 3)
+    if history_t is not None and len(history_t) > 0:
+        ax3.plot(history_t, history_err[:, 0], color="#dc2626", linewidth=1.6, label="Error X")
+        ax3.plot(history_t, history_err[:, 1], color="#16a34a", linewidth=1.6, label="Error Y")
+        ax3.plot(history_t, history_err[:, 2], color="#2563eb", linewidth=1.6, label="Error Z")
+        ax3.legend(loc="best", fontsize=8, framealpha=0.92)
+    ax3.set_title("Position Tracking Error", fontsize=11, fontweight="bold")
+    ax3.set_xlabel("Time (s)")
+    ax3.set_ylabel("Error (m)")
+    ax3.grid(True, linestyle="--", alpha=0.35)
+
+    ax4 = fig.add_subplot(2, 2, 4)
+    if history_t is not None and len(history_t) > 0:
+        ax4.plot(history_t, history_f, color="#7e22ce", linewidth=1.8, label="Total Thrust f (N)")
+        ax4.axhline(0.027 * 9.81, color="#4b5563", linestyle="--", linewidth=1.3, label="Hover Thrust (mg)")
+        ax4.legend(loc="best", fontsize=8, framealpha=0.92)
+    ax4.set_title("Control Thrust Over Time", fontsize=11, fontweight="bold")
+    ax4.set_xlabel("Time (s)")
+    ax4.set_ylabel("Thrust (N)")
+    ax4.grid(True, linestyle="--", alpha=0.35)
+
+    plt.tight_layout(pad=1.8)
+    plt.savefig(out_path, dpi=180)
+    plt.close(fig)
+
+
+def run_apartment_simulation(scene, out_dir, tolerance=0.25):
+    apt_id = scene["id"]
+    bounds = scene["bounds"]
+    wall_polys = scene["wall_polys"]
+    door_polys = scene.get("door_polys", [])
+    candidates = scene.get("candidates", [])
+    start = scene["start"]
+    goal = scene["goal"]
+    margin = scene["margin"]
+    plot_file = os.path.join(out_dir, f"{apt_id}_result.png")
+
+    if start is None or goal is None:
+        reason = "No free start/goal position found inside apartment bounds"
+        save_result_plot(scene, "FAIL", None, None, None, None, None, None, None, None, plot_file)
+        return {"id": apt_id, "passed": False, "final_err": None, "min_clear": None, "reason": reason, "plot": plot_file}
+
+    waypoints, tree_edges = plan_rrt_path_with_tree(
+        start, goal, bounds, wall_polys, door_polys=door_polys, margin=margin, max_iter=5000
+    )
+
+    if (waypoints is None or len(waypoints) < 2) and len(candidates) >= 2:
+        alt_tried = 0
+        for alt_goal in reversed(candidates):
+            if float(np.linalg.norm(alt_goal[:2] - start[:2])) >= 1.2:
+                alt_wp, alt_edges = plan_rrt_path_with_tree(
+                    start, alt_goal, bounds, wall_polys, door_polys=door_polys, margin=margin, max_iter=2500
+                )
+                if alt_edges:
+                    tree_edges = alt_edges
+                if alt_wp and len(alt_wp) >= 2:
+                    goal = alt_goal
+                    scene["goal"] = alt_goal
+                    waypoints = alt_wp
+                    break
+                alt_tried += 1
+                if alt_tried >= 6:
+                    break
+
+    if waypoints is None or len(waypoints) < 2:
+        reason = "RRT failed to find a collision-free path"
+        save_result_plot(scene, "FAIL", None, tree_edges, None, None, None, None, None, None, plot_file)
+        return {"id": apt_id, "passed": False, "final_err": None, "min_clear": None, "reason": reason, "plot": plot_file}
+
+    sim = QuadrotorSim()
+    controller = GeometricController()
+    sim.reset(start)
+
+    dt = 0.005
+    avg_speed = 1.25
+    segment_times = []
+    for i in range(len(waypoints) - 1):
+        seg_dist = float(np.linalg.norm(waypoints[i + 1] - waypoints[i]))
+        segment_times.append(max(1.0, seg_dist / avg_speed))
+
+    hover_settle_time = 0.8
+    total_time = sum(segment_times) + hover_settle_time
+    steps = int(total_time / dt)
+
+    history_t = np.zeros(steps)
+    history_x = np.zeros((steps, 3))
+    history_xd = np.zeros((steps, 3))
+    history_err = np.zeros((steps, 3))
+    history_f = np.zeros(steps)
+
+    cum_times = np.cumsum([0.0] + segment_times)
+    collided = False
+    min_clearance = 999.0
+
+    for step_idx in range(steps):
+        t = step_idx * dt
+        if t >= cum_times[-1]:
+            xd = waypoints[-1].copy()
+            vd = np.zeros(3)
+            ad = np.zeros(3)
+        else:
+            seg_idx = int(np.searchsorted(cum_times, t, side="right") - 1)
+            seg_idx = min(max(seg_idx, 0), len(waypoints) - 2)
+            t_local = t - cum_times[seg_idx]
+            xd, vd, ad = generate_smooth_trajectory(
+                t_local, segment_times[seg_idx], waypoints[seg_idx], waypoints[seg_idx + 1]
+            )
+
+        f, M = controller.get_control(sim.x, sim.v, sim.R, sim.Omega, xd, vd, ad)
+        sim.step(f, M, dt)
+
+        history_t[step_idx] = t
+        history_x[step_idx] = sim.x
+        history_xd[step_idx] = xd
+        history_err[step_idx] = sim.x - xd
+        history_f[step_idx] = f
+
+        clr = _min_distance_to_wall_polys(sim.x[:2], wall_polys)
+        if clr < min_clearance:
+            min_clearance = clr
+
+        if not _is_point_free(sim.x, bounds, wall_polys, door_polys, margin=0.0):
+            collided = True
+            history_t = history_t[: step_idx + 1]
+            history_x = history_x[: step_idx + 1]
+            history_xd = history_xd[: step_idx + 1]
+            history_err = history_err[: step_idx + 1]
+            history_f = history_f[: step_idx + 1]
+            break
+
+    final_err = float(np.linalg.norm(sim.x - goal))
+    if collided:
+        passed = False
+        reason = f"Drone hit wall/window or left bounds (min_clear={min_clearance:.3f}m)"
+    elif final_err > tolerance:
+        passed = False
+        reason = f"Did not reach goal within tolerance ({final_err:.3f}m > {tolerance:.3f}m)"
+    else:
+        passed = True
+        reason = f"Reached goal safely (min_clear={min_clearance:.3f}m)"
+
+    status_str = "PASS" if passed else "FAIL"
+    save_result_plot(scene, status_str, waypoints, tree_edges, history_t, history_x, history_xd, history_err, history_f, min_clearance, plot_file)
+    return {"id": apt_id, "passed": passed, "final_err": final_err, "min_clear": min_clearance, "reason": reason, "plot": plot_file}
+
+
+def _clear_output_directory(out_dir):
+    if not os.path.exists(out_dir):
+        os.makedirs(out_dir, exist_ok=True)
+        return
+    for entry in os.listdir(out_dir):
+        entry_path = os.path.join(out_dir, entry)
+        if os.path.isdir(entry_path) and not os.path.islink(entry_path):
+            shutil.rmtree(entry_path)
+        else:
+            os.remove(entry_path)
+
+
+def main():
+    t0 = time.time()
+    parser = argparse.ArgumentParser(description="Swiss Dwellings RRT Quadrotor Navigation Simulation")
+    parser.add_argument("--dataset", required=True, help="Path to Swiss Dwellings CSV file")
+    parser.add_argument("--max-apartments", type=int, default=5, help="Maximum number of apartments to test")
+    parser.add_argument("--apartment-ids", type=str, default=None, help="Comma-separated apartment IDs to test")
+    parser.add_argument("--out-dir", type=str, default="./results_5_apts", help="Directory to save plots and report")
+    parser.add_argument("--tolerance", type=float, default=0.25, help="Goal arrival error tolerance in meters")
+    args = parser.parse_args()
+
+    _clear_output_directory(args.out_dir)
+
+    selected_ids = None
+    if args.apartment_ids:
+        selected_ids = {s.strip() for s in args.apartment_ids.split(",") if s.strip()}
+
+    print("Loading apartments...", flush=True)
+    scenes = load_apartments_dynamically(
+        args.dataset, selected_ids=selected_ids, max_apartments=args.max_apartments
+    )
+    print(f"Loaded {len(scenes)} apartment(s). Starting simulation...", flush=True)
+
+    results = []
+    for idx, scene in enumerate(scenes, start=1):
+        res = run_apartment_simulation(scene, args.out_dir, tolerance=args.tolerance)
+        results.append(res)
+        tag = "[PASS]" if res["passed"] else "[FAIL]"
+        print(f"[{idx}/{len(scenes)}] {tag} {res['id']} -> {res['reason']}", flush=True)
+
+    passed_list = [r for r in results if r["passed"]]
+    failed_list = [r for r in results if not r["passed"]]
+
+    report_file = os.path.join(args.out_dir, "simulation_report.txt")
+    with open(report_file, "w", encoding="utf-8") as f:
+        f.write("Swiss Dwellings RRT Navigation Simulation Report\n")
+        f.write(f"Generated: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
+        f.write(f"Dataset: {args.dataset}\n")
+        f.write("=" * 60 + "\n\n")
+        f.write("PER-APARTMENT RESULTS:\n")
+        for r in results:
+            status = "SUCCESS" if r["passed"] else "FAILED"
+            err_txt = f"{r['final_err']:.3f} m" if r["final_err"] is not None else "N/A"
+            f.write(f"- Apartment: {r['id']} | Status: {status} | Final Error: {err_txt} | Plot: {os.path.basename(r['plot'])}\n")
+            f.write(f"  Details: {r['reason']}\n")
+
+        f.write("\n" + "=" * 60 + "\n")
+        f.write("SUMMARY:\n")
+        f.write(f"Total apartments tested: {len(results)}\n")
+        f.write(f"Passed (Success): {len(passed_list)}\n")
+        f.write(f"Failed: {len(failed_list)}\n")
+        if failed_list:
+            f.write("Failed apartments:\n")
+            for r in failed_list:
+                f.write(f"  * {r['id']}: {r['reason']}\n")
+        else:
+            f.write("Failed apartments: None\n")
+
+    elapsed = time.time() - t0
+    print(f"\nReport saved to: {report_file}", flush=True)
+    print(f"Summary: {len(passed_list)}/{len(results)} passed, {len(failed_list)} failed. ({elapsed:.1f}s)", flush=True)
+
+
+if __name__ == "__main__":
+    main()
