@@ -1,0 +1,44 @@
+diff --git a/bindings/cffirmware.i b/bindings/cffirmware.i
+index d4ae77c..ed4ebba 100755
+--- a/bindings/cffirmware.i
++++ b/bindings/cffirmware.i
+@@ -26,6 +26,7 @@
+ #include "kalman_core.h"
+ #include "mm_tdoa.h"
+ #include "mm_pose.h"
++#include "mm_position.h"
+ #include "mm_tof.h"
+ #include "mm_flow.h"
+ #include "mm_distance.h"
+@@ -47,6 +48,7 @@
+ %include "kalman_core.h"
+ %include "mm_tdoa.h"
+ %include "mm_pose.h"
++%include "mm_position.h"
+ %include "mm_tof.h"
+ %include "mm_flow.h"
+ %include "mm_distance.h"
+@@ -175,3 +177,11 @@ structname(struct structname const *x) { \
+ %extend traj_eval {
+     COPY_CTOR(traj_eval)
+ };
++
++// ---- Added for the Technion sim: read the EKF's internal state from Python ----
++%inline %{
++float kalmanCoreGetS(const kalmanCoreData_t* d, int i) { return d->S[i]; }
++float kalmanCoreGetP(const kalmanCoreData_t* d, int i, int j) { return d->P[i][j]; }
++float kalmanCoreGetQ(const kalmanCoreData_t* d, int i) { return d->q[i]; }
++float kalmanCoreGetR(const kalmanCoreData_t* d, int i, int j) { return d->R[i][j]; }
++%}
+diff --git a/bindings/setup.py b/bindings/setup.py
+index 20bb3af..e6f653a 100644
+--- a/bindings/setup.py
++++ b/bindings/setup.py
+@@ -51,6 +51,7 @@ fw_sources = [
+     "src/modules/src/kalman_core/kalman_core.c",
+     "src/modules/src/kalman_core/mm_tdoa.c",
+     "src/modules/src/kalman_core/mm_pose.c",
++    "src/modules/src/kalman_core/mm_position.c",
+     "src/modules/src/outlierfilter/outlierFilterTdoa.c",
+     "src/modules/src/kalman_core/mm_tof.c",
+     "src/modules/src/kalman_core/mm_flow.c",
