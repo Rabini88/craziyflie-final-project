@@ -50,7 +50,7 @@ Notes:
   firmware behaviour, not a bug.
 * Mocap mode is a setting: `extpos` (position only) or `extpose` (position + attitude).
   extPose is the recommended default: it corrects yaw immediately, while extPos leaves an initial
-  yaw error uncorrected until the drone accelerates sideways (see `results/compare_results.md`, D).
+  yaw error uncorrected until the drone accelerates sideways.
 
 ### Tuning parameters (the Q and R knobs)
 

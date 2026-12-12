@@ -81,14 +81,13 @@ and `swig`. The compiled module lands in `estimation/crazyflie_ekf/firmware/buil
 | `crazyflie_ekf/sensors.py` | IMU model (BMI088-like noise, firmware 80/30 Hz low-pass) and mocap model (noise, rate, latency, dropouts) | true state | IMU sample, mocap samples |
 | `crazyflie_ekf/firmware/` | `FirmwareEKF`: drives the compiled C code in the firmware's units and 1 kHz order (predict at 100 Hz, Q every 1 ms, updates, finalize, supervisor). Plus the build script and our small bindings patch | acc [g], gyro [deg/s], mocap | firmware `state_t`, internal `S` (9) and `P` (9×9) |
 | `crazyflie_ekf/rotations.py` | quaternion ↔ DCM, z-down ↔ z-up | | |
-| `experiments/` | The research runs: closed-loop Crazyflie sim with the firmware EKF **and** firmware Lee controller (`run_sim.py`), the comparison study (`compare.py`), and offline replay of real flight logs for tuning Q and R (`replay.py`) | | plots and `results/compare_results.md` |
 | `examples/` | Team code flying on the estimate (se3 helix, PyBullet) | | printed errors + a plot |
 
 Tuning knobs (Q and R) use the firmware's own parameter names; the list is `firmware.PARAM_NAMES`.
 
 ## Things to know when connecting
 
-* The default mocap R (`ext_pos_std` 1 cm) is pessimistic for a 1 mm mocap: tuning it is the next step, ideally on real logs with `experiments/replay.py`.
+* The default mocap R (`ext_pos_std` 1 cm) is pessimistic for a 1 mm mocap: tuning it is the next step, ideally on real flight logs.
 * No IMU bias states in the firmware filter; the sensor models have no bias by default.
 * `SimEstimator` holds the true state constant between sim steps and gets acceleration by finite difference of velocity unless you pass `accel_world`.
 * The sensor noise levels in `ImuNoise` and `MocapNoise` are datasheet guesses until we record the real drone.

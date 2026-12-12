@@ -34,7 +34,6 @@ long, how to compute the number.
 
 - [ ] Set up uSD-card logging of every EKF input (`estAcceleration`, `estGyroscope`,
       `estPosition`/`estPose`) plus the onboard `stateEstimate`.
-- [ ] Replay real logs with `experiments/replay.py` and check it reproduces the onboard estimate.
 - [ ] Tune Q and R on those logs: about 99.7 % of errors inside the filter's own 3σ.
 - [ ] Characterise the onboard estimate against mocap on real flights, extPos vs extPose.
 - [ ] Build the off-board ground-truth estimate (offline smoother over IMU + mocap) as the

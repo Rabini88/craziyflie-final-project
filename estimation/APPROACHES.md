@@ -40,23 +40,16 @@ should be checked against the C module on the same data.
 
 | Run | Estimate error (RMS) | Notes |
 |---|---|---|
-| Crazyflie figure-8, firmware EKF + firmware controller (`experiments/run_sim.py`) | 2.3 mm, 1.0 cm/s, 0.1° tilt | firmware default Q, R |
 | PyBullet Crazyflie, 1 m square, flying on the estimate (`examples/pybullet_on_estimate.py`) | 1.3 mm | tracking the same on truth and on the estimate (99 vs 99 mm; simple controller without feed-forward) |
 | Team SE(3) helix, 4.34 kg Lee drone (`examples/se3_helix_on_estimate.py`) | 9.4 mm | tracking 0.7 mm on truth → 24.5 mm on the estimate; untuned R |
-| IMU predict vs thrust-model predict, 12 % model error (`experiments/compare.py`) | 3.2 mm vs 37 mm | why the firmware predicts with the accelerometer |
-| 1 s mocap outage, 12 % model error | 15 mm (IMU) vs 1.0 m (model) drift | |
-| extPos with a 30° initial yaw error | yaw stays wrong until the drone accelerates sideways | extPose corrects it in under 1 s |
-| Filter consistency, default R | 100 % of errors inside 3σ | the filter is pessimistic: R = 1 cm vs ~1 mm mocap |
-
-Full tables: `experiments/results/compare_results.md`.
 
 ## 4. Alternative approaches
 
 | Approach | What it changes | Python rewrite needed? |
 |---|---|---|
-| Tune Q and R | Measure mocap noise at rest for R, IMU noise (Allan variance) for Q, then tune on flight logs with `experiments/replay.py` | No: parameters of the C module |
+| Tune Q and R | Measure mocap noise at rest for R, IMU noise (Allan variance) for Q, then tune on flight logs | No: parameters of the C module |
 | extPos vs extPose | Which mocap measurement is fused | No: already a switch |
-| Model-based predict | Predict with commanded thrust / mass instead of the measured acc.z | No: only the predict *input* changes (`run_sim.py --predict model`) |
+| Model-based predict | Predict with commanded thrust / mass instead of the measured acc.z | No: only the predict *input* changes |
 | Adaptive R or Q | Adjust R/Q during flight from the innovations | Partly: a Python wrapper can change the C module's parameters between steps |
 | Thrust-scale or acceleration-bias state | A 10th state that learns a constant thrust/model error, so model-based predict stops drifting | **Yes**: the C state size is fixed at 9 |
 | Gyro and accelerometer bias states | Estimate IMU biases online instead of calibrating at rest | **Yes** |
