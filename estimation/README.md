@@ -41,7 +41,6 @@ pip install numpy matplotlib swig setuptools      # + scipy for the se3 example,
                                                   # (pybullet built fine on Python 3.12; its source build failed on 3.13)
 bash estimation/crazyflie_ekf/firmware/build_cffirmware.sh   # once, ~2 min: clones + compiles the firmware EKF
 
-python -m unittest discover -s estimation/tests -t .         # 7 tests, ~2 s
 python -m estimation.examples.se3_helix_on_estimate          # team's SE(3) sim flying on the EKF
 python -m estimation.examples.pybullet_on_estimate --gui     # PyBullet Crazyflie flying on the EKF
 ```
@@ -84,7 +83,6 @@ and `swig`. The compiled module lands in `estimation/crazyflie_ekf/firmware/buil
 | `crazyflie_ekf/rotations.py` | quaternion ↔ DCM, z-down ↔ z-up | | |
 | `experiments/` | The research runs: closed-loop Crazyflie sim with the firmware EKF **and** firmware Lee controller (`run_sim.py`), the comparison study (`compare.py`), and offline replay of real flight logs for tuning Q and R (`replay.py`) | | plots and `results/compare_results.md` |
 | `examples/` | Team code flying on the estimate (se3 helix, PyBullet) | | printed errors + a plot |
-| `tests/` | Unit and closed-loop tests | | |
 
 Tuning knobs (Q and R) use the firmware's own parameter names; the list is `firmware.PARAM_NAMES`.
 

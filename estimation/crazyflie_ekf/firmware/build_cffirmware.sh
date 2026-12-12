@@ -37,4 +37,4 @@ make bindings_python PYTHON="$PY"
 
 cp build/cffirmware.py build/_cffirmware*.so "$HERE/build/"
 echo
-echo "Built. Test from the repo root with:  $PY -m unittest discover -s estimation/tests -t ."
+echo "Built. Try it from the repo root with:  $PY -m estimation.examples.se3_helix_on_estimate"
