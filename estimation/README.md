@@ -37,8 +37,8 @@ pip, and `swig`. About 2 minutes. Rebuild if you change Python version. Without 
 ## Quick start (from the repository root)
 
 ```bash
-pip install numpy matplotlib swig setuptools      # + scipy for the se3 example, pybullet for the PyBullet one
-                                                  # (pybullet built fine on Python 3.12; its source build failed on 3.13)
+python3.12 -m venv .venv && source .venv/bin/activate      # Python 3.12: pybullet fails to build on 3.13
+pip install -r estimation/requirements.txt
 bash estimation/crazyflie_ekf/firmware/build_cffirmware.sh   # once, ~2 min: clones + compiles the firmware EKF
 
 python -m estimation.examples.se3_helix_on_estimate          # team's SE(3) sim flying on the EKF

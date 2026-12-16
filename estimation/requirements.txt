@@ -1,0 +1,12 @@
+# Python packages for the estimation module, its examples and the firmware build.
+# Use Python 3.12 (pybullet fails to build from source on 3.13).
+#   python3.12 -m venv .venv && source .venv/bin/activate
+#   pip install -r estimation/requirements.txt
+# The firmware EKF itself (cffirmware) is not on PyPI: build it once with
+#   bash estimation/crazyflie_ekf/firmware/build_cffirmware.sh
+numpy==2.5.5
+matplotlib==3.11.2
+scipy==1.18.1
+pybullet==3.2.7
+swig==4.5.1
+setuptools==84.2.1
