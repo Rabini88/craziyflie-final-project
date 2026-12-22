@@ -220,19 +220,44 @@ Hang the drone in three orientations to get Izz, Ixx, Iyy. No encoder needed: th
 
 Battery voltage is not modeled in Gräfe et al.[^2], but since the command is proportional to motor voltage, the same command should give less thrust on a weaker battery. This matters because flights on the flight day will be at different battery levels.
 
+Only thrust and yaw torque need to be measured. A single rotor produces just two things: a thrust force along its shaft and a reaction torque around its shaft. The roll and pitch torques are not a separate motor property: they come from thrust acting at the end of the arm (torque = thrust × arm offset), so they follow from the thrust curve here and the geometry from E0.
+
+> [!WARNING]
+> **We do not have a load cell in the lab** (22.12.2026). Option C below is our main plan. Options A and B stay in case we can borrow one.
+
 **Equipment.** Option A: 6-axis force/torque sensor (load cell), as in Förster[^1]. Option B: precision scale with the drone mounted upside down or on an arm, as in Gräfe et al.[^2] and in the Förster[^1] verification (section 3.3.1, figure 3.8). Rotor speed: the ESC telemetry, if the firmware can log it (**to check**), or an optical tachometer with reflective tape on both blades (divide the reading by 2, Förster[^1] eq. 3.2). Lab power supply or a set of batteries at known voltage. A firmware or cflib script that sets a constant command on chosen motors.
 
 **Setup.** Mount the drone rigidly, **away from the table and the scale** to avoid ground effect, as Förster[^1] found in its verification. Log the battery voltage with the onboard log.
 
+**Option C, without a load cell (main plan).** Only a precision scale and simple parts:
+
+*C1. Thrust: drone on a tall stand on the scale.*
+1. Fix the drone firmly on top of a light, tall stand (for example a 15 to 20 cm tube or a 3D printed tower), with tape or zip ties. Put the stand on a precision scale (0.01 g resolution, 200 to 500 g capacity).
+2. Keep the propellers at least 3 propeller diameters away from the scale, the table and any wall, to avoid ground effect.
+3. Make sure the stand and the drone together weigh more than the total thrust, so the drone does not lift off.
+4. Zero the scale with the motors off. Running the motors lifts the drone, so the reading drops: $f = (r_{off} - r_{on})\,g$, where r is the scale reading in kg.
+
+*C2. Yaw torque: lever on the scale.*
+1. Mount the drone on a vertical pivot that turns with low friction (a small ball bearing or a lazy-Susan bearing), so it can only rotate about the body z axis.
+2. Attach a light, rigid rod sticking out sideways, with a known length r from the pivot (for example 20 cm, to get a readable force from a small torque).
+3. Let the end of the rod rest on a small post on the scale. Run the motor pair in the direction that pushes the rod down.
+4. The reaction torque presses the rod on the scale: $\tau_z = F_{scale}\,r$.
+
+*C2 alternative, no scale:* on the same pivot without the rod, spin up the diagonal pair and log the onboard gyro. Then $\tau_z = (I_{zz} + I_{pivot})\,\dot\omega_z$. This needs $I_{zz}$ from E1 first.
+
+*Rotor speed* cannot be measured with a scale: use ESC telemetry if the firmware can log it, or an optical tachometer.
+
+*Check:* run a single motor in C1 with the stand under the drone's center. The scale then also feels the roll or pitch torque, which should equal thrust × arm offset (a check on the geometry).
+
 **Procedure.**
-1. Start logging (force/torque, command, rotor speed, battery voltage).
+1. Start logging (force/torque or scale reading, command, rotor speed, battery voltage). With Option C, run the thrust sweep on the C1 stand and the yaw torque sweep on the C2 pivot separately.
 2. Set a constant command on two opposite motors. Wait about 10 s.
 3. Set the command to 0. Stop logging.
 4. Repeat from 0 to full command in at least 20 equal steps. Then repeat the whole sweep downward (checks for hysteresis).
 5. Repeat for the other pair of motors.
 6. Repeat the full sweep at 3 battery levels (for example full, middle, near empty) or with a power supply at 3 voltages.
 
-**Data processing.** For each step, average the force, torque and rotor speed over the steady part. Fit: thrust vs command (quadratic, Förster[^1]), thrust vs rotor speed (cubic, Gräfe et al.[^2]), torque vs thrust (linear, gives k), rotor speed vs command (linear, gives K). Then fit the battery voltage effect, for example thrust as a function of command × voltage.
+**Data processing.** For each step, average the force, torque and rotor speed over the steady part. With Option C: thrust from C1, $f = (r_{off} - r_{on})\,g$, and yaw torque from C2, $\tau_z = F_{scale}\,r$. Fit: thrust vs command (quadratic, Förster[^1]), thrust vs rotor speed (cubic, Gräfe et al.[^2]), torque vs thrust (linear, gives k), rotor speed vs command (linear, gives K). Then fit the battery voltage effect, for example thrust as a function of command × voltage.
 
 **Verification.** Förster[^1] verified the load cell with a scale. We can do the opposite. Also: the command that gives 4 × thrust = m·g must match the hover command seen in flight (E5).
 
@@ -249,6 +274,13 @@ Battery voltage is not modeled in Gräfe et al.[^2], but since the command is pr
 **Proposed improvement.** Log the command and the rotor speed **on the drone** (same clock, firmware log), not through the radio. This removes the synchronization problem from Förster[^1].
 
 **Equipment.** As in E2, plus fast logging (at least 500 Hz). Rotor speed from ESC telemetry if available, otherwise an infrared sensor deck as in Gräfe et al.[^2].
+
+**Without a load cell.** A kitchen or pocket scale **cannot** be used here: it filters its reading and updates only a few times per second, while $\tau_{m}\,$ is about 50 ms. Options, from best to simplest:
+1. **ESC telemetry** logged on the drone (best: no extra hardware, same clock as the command).
+2. **Phone microphone.** A spinning propeller hums at its blade-pass frequency (number of blades × revolutions per second). A spectrogram of the recording gives rotor speed over time. Cheap, but must be tested before we rely on it, and the recording must be synchronized with the command (for example with an LED flash or a short motor pulse at the start).
+3. **Cheap load cell kit** (1 kg load cell, HX711 board, Arduino). Fine for E2, but it samples at most about 80 Hz, only about 4 samples per $\tau_{m}\,$, so borderline for E3.
+
+A phone slow-motion video is not fast enough: at about 450 revolutions per second the blades turn many times between frames.
 
 **Procedure.**
 1. Steps: from a middle command, step up by +20 % and hold 1 s, step down back and hold 1 s. Repeat 10 times. Repeat at 3 different base commands.
@@ -315,12 +347,16 @@ Battery voltage is not modeled in Gräfe et al.[^2], but since the command is pr
 
 | Item | For | Do we have it? |
 | --- | --- | --- |
-| Precision scale (0.01 g) | E0, E2 option B | ? |
+| Precision scale (0.01 g, 200 to 500 g capacity) | E0, E2 options B and C | ? |
 | Caliper | E0, E1 | ? |
 | Thread, top bar, holder for side orientations | E1 | to build |
 | Test body with known inertia | E1 verification | to build |
 | Phone with slow motion, or mocap | E1 | ? |
-| 6-axis load cell, or thrust stand | E2, E3, E4 A | ? |
+| 6-axis load cell, or thrust stand | E2 A, E3, E4 A | **no**, can we borrow one? |
+| Tall light stand for the drone | E2 C1 | to build (tube or 3D print) |
+| Low-friction pivot (small bearing) and a rigid rod of known length | E2 C2 | to build |
+| Load cell kit (1 kg cell, HX711, Arduino) | E2, maybe E3 | optional, cheap to buy |
+| Phone (microphone, for rotor speed from sound) | E2, E3 | yes, to test |
 | Optical tachometer / IR sensor deck / ESC telemetry | E2, E3 | ? |
 | Lab power supply or several batteries | E2 | ? |
 | Fan, tube, honeycomb, anemometer | E4 A | to build |
@@ -329,7 +365,7 @@ Battery voltage is not modeled in Gräfe et al.[^2], but since the command is pr
 ## 5. Open questions
 
 1. What exact command do the CFB brushless ESCs receive, and can the firmware log rotor speed (ESC telemetry)? This is now critical: with the two-subsystem model, the rotor speeds are the inputs of the rigid body, so we need them in flight (E4 option B, E5).
-2. Which equipment is available in the lab (load cell, tachometer, scale)?
+2. Which equipment is available in the lab? We know there is no load cell. Is there a precision scale or a tachometer, and can we borrow a load cell from another lab?
 3. Can we reuse Gräfe et al.'s[^2] values and only verify them, or should we measure everything ourselves?
 4. Which flight configuration (guards, marker deck, battery) will be used on the flight day?
 5. Bench time: when and where can we run E0 to E3?
