@@ -1,331 +1,607 @@
 # System Identification of the Crazyflie Brushless: System Definition and Experiment Protocols
 
-**Status:** draft, For discussion with the advisor and the team.
+**Status:** draft v3, for discussion with the advisor and the team.
 
 **Goal:** define the model of the Crazyflie Brushless (CFB) that all our simulators use, list every parameter in it that we do not know yet, and give a step-by-step protocol for measuring each one.
 
+> [!NOTE]
+> **Merged protocol (22.12.2026).** This document combines our first draft with the team's second protocol draft (*CFB System Identification Protocol*). From the second draft we took the firmware details for logging and commanding the motors, the scale-based rigs that need no load cell, the lab preparation, safety and uncertainty rules, and the detailed procedures and data analysis of Experiments 1 to 6, with its figures. From our first draft we kept the system definition, the comparison with the literature, the low-budget alternatives, and the experiments on drag, validation flights and sensor noise. The experiments were renumbered (see the table below).
+>
+> | New | Old (our first draft) |
+> | --- | --- |
+> | E1 Mass and center of mass | E0 (part) |
+> | E2 Geometry | E0 (part) |
+> | E3 Moments of inertia | E1 |
+> | E4 Thrust and motor speed map | E2 |
+> | E5 Motor time constant | E3 |
+> | E6 Yaw torque and rotor inertia | E2 (part) |
+> | E7 Aerodynamic drag | E4 |
+> | E8 Validation flights | E5 |
+> | E9 Sensor noise | E6 |
+
 **Main sources:**
-- Förster 2015[^1]: the same kind of work for the older, brushed Crazyflie. We follow its methods.
-- Gräfe et al. 2026[^2]: already identifies several Crazyflie Brushless parameters. Code: [CrazyflieBrushJAX](https://github.com/Data-Science-in-Mechanical-Engineering/CrazyflieBrushJAX).
+- Förster 2015[^1]: the same kind of work for the older, brushed Crazyflie. We follow many of its methods.
+- Gräfe et al. 2026[^2]: already identifies several CFB parameters. Code: [CrazyflieBrushJAX](https://github.com/Data-Science-in-Mechanical-Engineering/CrazyflieBrushJAX).
+- Two more published CFB parameter sets for comparison: Crazyflow / drone-models[^3] and Busetto et al. 2025[^4].
+- The Bitcraze firmware[^5] [^6] and the product page[^7], for commands, logging and nominal values.
 
 **Abbreviations:**
 1. CFB - Crazyflie Brushless.
 2. CoG - center of gravity (center of mass).
-3. ESC - electronic speed controller, the small board that drives each brushless motor.
-4. IMU - inertial measurement unit: gyroscope and accelerometer.
-5. Mocap - motion capture: cameras that track the drone's position and attitude.
-6. ODE - ordinary differential equation. Our simple simulation solves the model as an ODE.
-7. PMMA - acrylic (plexiglass).
-8. T/W - thrust-to-weight ratio.
+3. DShot - the digital protocol between the flight controller and the ESCs. With bidirectional DShot the ESC also reports the motor speed back.
+4. ESC - electronic speed controller, the small board that drives each brushless motor.
+5. FFT - fast Fourier transform.
+6. IMU - inertial measurement unit: gyroscope and accelerometer.
+7. Mocap - motion capture: cameras that track the drone's position and attitude.
+8. ODE - ordinary differential equation. Our simple simulation solves the model as an ODE.
+9. PMMA - acrylic (plexiglass).
+10. PWM - the motor command, an integer from 0 to 65535.
+11. T/W - thrust-to-weight ratio.
 
 ---
 
 ## 1. Summary
 
-In total we need to identify 13 parameters, divided into three groups. Some of them are actually a few numbers, for example the inertia about the three axes, so counted one number at a time there are 18:
+In total we need to identify 13 parameters, divided into three groups. Some of them are a few numbers, for example the inertia about the three axes, so counted one number at a time there are 22:
 
-- **Body of the CFB (E0, E1)** - 9 numbers: m, L, CoG, Ixx, Iyy, Izz, and the products of inertia Ixy, Ixz, Iyz (usually negligible).
-- **Motors (E2, E3)** - 7 numbers: thrust curve, command to rotor speed map K, yaw torque coefficient k, maximum thrust per motor $f_{max}\,$, battery voltage effect, motor time constant $\tau_{m}\,$ (rise and fall), and motor inertia $J_{m}\,$ (low priority).
-- **Air (E4)** - 2 numbers: drag coefficients $K_{D_{\perp}}\,$ (horizontal) and $K_{D_{\parallel}}\,$ (vertical).
+- **Body of the CFB (E1, E2, E3)** - 13 numbers: mass $m$, center of mass offset $x_{CoG}, y_{CoG}, z_{CoG}$, arm length $L_a$, lever arm $\ell$, propeller radius $R_p$, inertia $I_{xx}, I_{yy}, I_{zz}$, and the products of inertia $I_{xy}, I_{xz}, I_{yz}$ (usually negligible).
+- **Motors (E4, E5, E6)** - 7 numbers: motor speed map $c_0, c_1$ (includes the battery voltage effect), thrust coefficient $k_F$, yaw torque coefficient $k_M$, maximum thrust per motor $f_{max}$, motor time constant $\tau_m$, and rotor inertia $J_m$.
+- **Air (E7)** - 2 numbers: drag coefficients $K_{D_\perp}$ (horizontal) and $K_{D_\parallel}$ (vertical).
 
-The most important for the controller are m, the inertia, the thrust curve and the motor time constant $\tau_{m}\,$. In our ODE simulation, raising $\tau_{m}\,$ from 50 ms to 80 ms already made the attitude loop unstable with the current gains.
+The most important for the controller are $m$, the inertia, the thrust coefficient and the motor time constant $\tau_m$. In our ODE simulation, raising $\tau_m$ from 50 ms to 80 ms already made the attitude loop unstable with the current gains.
 
-E5 and E6 do not add new parameters: E5 checks the whole model in flight, and E6 measures sensor noise for the estimation team.
+E8 and E9 do not add new parameters: E8 checks the whole model in flight, and E9 measures sensor noise for the estimation team.
 
-| # | Experiment | Parameters | Where | Main equipment | Priority |
-| --- | --- | --- | --- | --- | --- |
-| E0 | Mass, geometry, center of mass | m, arm geometry, CoG | Lab bench | Scale, caliper, string | High (easy, needed by everything) |
-| E1 | Pendulum | Ixx, Iyy, Izz (and products of inertia) | Lab bench | Pendulum rig, timing (camera / encoder / mocap) | High |
-| E2 | Static motor maps | command → thrust, command → rotor speed, thrust → torque, battery voltage effect | Lab bench | Thrust stand or load cell, tachometer | High |
-| E3 | Motor dynamics | motor time constant (rise and fall), delay | Lab bench | Same as E2, fast logging | High |
-| E4 | Aerodynamic drag | drag coefficients | Bench (wind) or arena (flight) | Fan + load cell, or mocap | Medium |
-| E5 | Validation flights | none new: checks the full model | Arena (flight day) | Mocap | High |
-| E6 | Sensor noise (for the estimation team) | IMU noise and bias | Lab bench | The drone itself | Low (optional) |
+| # | Experiment | Parameters | Where | Main equipment | Lab time | Priority |
+| --- | --- | --- | --- | --- | --- | --- |
+| E1 | Mass and center of mass | $m$, $x_{CoG}$, $y_{CoG}$ | Lab bench | Scale (0.01 g), block, spirit level | 30 min | High |
+| E2 | Geometry | $L_a$, $\ell$, $R_p$ | Lab bench | Calipers | 30 min | High |
+| E3 | Moments of inertia (bifilar pendulum) | $I_{xx}$, $I_{yy}$, $I_{zz}$, $z_{CoG}$ | Lab bench | Bar, thread, onboard gyro, reference rod | 2.5 h | High |
+| E4 | Thrust and motor speed map | $k_F$, $c_0$, $c_1$, $f_{max}$ | Lab bench | Scale (500 g), post, onboard RPM log | 2 h | High |
+| E5 | Motor time constant | $\tau_m$ | Lab bench | Same rig as E4 | 1 h | High |
+| E6 | Yaw torque and rotor inertia | $k_M$, $J_m$ | Short hover flights (or bench option) | Flow deck, 2 × 2 m free area | 1 h | Medium |
+| E7 | Aerodynamic drag | $K_{D_\perp}$, $K_{D_\parallel}$ | Arena (or bench with wind) | Mocap, or fan and load cell | flight day | Medium |
+| E8 | Validation flights | none new: checks the full model | Arena (flight day) | Mocap | flight day | High |
+| E9 | Sensor noise (for the estimation team) | IMU noise and bias | Lab bench | The drone itself | 30 min | Low (optional) |
 
-**Bench vs. arena.** The flight arena is borrowed for one or two days only and cannot be repeated (project spec). So everything that can be done on a bench (E0 to E3, E6) is done there, early and repeatably. Arena time is kept for what really needs flight: E5, and E4 if we choose the flight-based method.
+About 1.5 h of preparation (section 3) should be added. In total about 9 hours of lab time are needed for E1 to E6, plus time to print the rigs. Plan two to three lab days.
+
+**Bench vs. arena.** The flight arena is borrowed for one or two days only and cannot be repeated (project spec). So everything that can be done on a bench (E1 to E5, E9) is done there, early and repeatably. E6 needs only a short hover in a free 2 × 2 m area, not the arena. Arena time is kept for what really needs it: E8, and E7 if we choose the flight-based method.
+
+**No load cell.** The lab has no load cell (22.12.2026). All the motor experiments below need only a precision scale and the motor speed that the drone logs itself (section 3.3).
 
 ---
 
 ## 2. System definition
 
 > [!NOTE]
-> **Change from the first draft, following Lior's suggestion.** The first draft had one system with 17 states, where the rotor speeds Ω₁..Ω₄ were part of the state. We now split it into two connected subsystems, where the rotor speeds are the **output of the motors** and the **input of the rigid body**.
+> **Change from the first draft (22.12.2026), following Lior's suggestion.** The first draft had one system with 17 states, where the rotor speeds Ω₁..Ω₄ were part of the state. We now split it into two connected subsystems, where the rotor speeds are the **output of the motors** and the **input of the rigid body**.
 >
 > **Why:**
-> - **Cleaner identification.** Each subsystem is identified on its own, with its own experiments: the motors on the bench (E2, E3), the rigid body with E0, E1, E4 and E5. Errors in the motor model cannot leak into the body parameters, and the other way around.
+> - **Cleaner identification.** Each subsystem is identified on its own, with its own experiments: the motors on the bench (E4, E5), the rigid body with E1, E2, E3, E6 and E7. Errors in the motor model cannot leak into the body parameters, and the other way around.
 > - **Smaller rigid-body model.** 13 states instead of 17, pure Newton-Euler physics.
 > - **Easier to solve.** The motor time constant (about 50 ms) is much faster than the body dynamics, which makes the full 17-state ODE stiff.
 >
-> **What we keep:** for simulation and controller design the two subsystems are connected again, so the motor lag stays in the loop. This matters: in our ODE simulation, raising $\tau_{m}\,$ from 50 ms to 80 ms made the attitude controller unstable. A model that treats the rotor speeds as given inputs would never show this.
+> **What we keep:** for simulation and controller design the two subsystems are connected again, so the motor lag stays in the loop. This matters: in our ODE simulation, raising $\tau_m$ from 50 ms to 80 ms made the attitude controller unstable. A model that treats the rotor speeds as given inputs would never show this.
 >
-> **What it requires:** the rotor speeds must be **measured** in every experiment and flight where the rigid body is identified or validated (E4 option B, E5). See open question 1 (ESC telemetry).
-
+> **What it requires:** the rotor speeds must be **measured** in every experiment and flight where the rigid body is identified or validated (E6, E7 option B, E8). The firmware can log them (section 3.3).
 
 ```mermaid
 flowchart LR
-    in([ ]) -->|"u (motor commands)"| motor["Motor subsystem<br/><small>identified by E2, E3</small>"]
-    motor -->|"Ω (rotor speeds)"| rb["Rigid-body subsystem<br/><small>identified by E0, E1, E4, validated by E5</small>"]
+    in([ ]) -->|"PWM and V_bat"| motor["Motor subsystem<br/><small>identified by E4, E5</small>"]
+    motor -->|"Ω (rotor speeds)"| rb["Rigid-body subsystem<br/><small>identified by E1, E2, E3, E6, E7, validated by E8</small>"]
     rb -->|"p, v, q, ω"| out([ ])
 
     style in width:0px,height:0px,stroke:none,fill:none
     style out width:0px,height:0px,stroke:none,fill:none
 ```
 
+### 2.1 Conventions
 
-### 2.1 Inputs, states, outputs
+![Top view: body axes, motor numbering and spin directions](images/fig01_top_view_conventions.png)
+
+**Figure 1.** Top view: body axes, motor numbering and spin directions. M1 front right, M2 rear right, M3 rear left, M4 front left. M1 and M3 spin in one direction and M2 and M4 in the other. The $z_B$ axis points up. $L_a$ is the distance from the center of the drone to the motor shaft, and $\ell$ is the shorter lever arm used for roll and pitch, $\ell = L_a/\sqrt{2}$.
+
+Frames: world z up, body x forward, y left, z up. SI units, radians, quaternions (team norms). A single value of $g$ = 9.81 m/s² is used. The motor speed $n$ is logged in RPM and must be converted before any fit:
+
+$$\Omega = \frac{2\pi}{60}\,n$$
+
+### 2.2 Inputs, states, outputs
 
 **Motor subsystem** (one per motor, the four are identical)
 
-|                       | What                                                                                         | Size | Units                                                                                                                                                                      |
-| --------------------- | -------------------------------------------------------------------------------------------- | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Input** u           | Motor commands, one per motor                                                                | 4    | Unitless. Gräfe et al.[^2] uses u ∈ [0, 1], "proportional to the motor voltage". **To check in the firmware:** the exact command the brushless ESCs receive and its range. |
-| **State**             | Rotor speeds Ω₁..Ω₄                                                                          | 4    | rad/s                                                                                                                                                                      |
-| **Output**            | Rotor speeds Ω₁..Ω₄, and from them each rotor's thrust and yaw torque                        | 4    | rad/s, N, N·m                                                                                                                                                              |
-| **Measured on bench** | Force and torque (load cell or scale), rotor speed (tachometer or ESC telemetry or encoders) | -    | N, N·m, rad/s                                                                                                                                                              |
+| | What | Size | Units |
+| --- | --- | --- | --- |
+| **Input** | Motor command PWM (0 to 65535) and battery voltage $V_{bat}$ | 4 + 1 | -, V |
+| **State** | Rotor speeds Ω₁..Ω₄ | 4 | rad/s |
+| **Output** | Rotor speeds Ω₁..Ω₄, and from them each rotor's thrust and yaw torque | 4 | rad/s, N, N·m |
+| **Measured on bench** | Scale reading, rotor speed (onboard log), battery voltage | - | g, RPM, mV |
 
 **Rigid-body subsystem**
 
-|                        | What                                                                                                          | Size               | Units                            |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------ | -------------------------------- |
-| **Input**              | Rotor speeds Ω₁..Ω₄ (output of the motor subsystem)                                                           | 4                  | rad/s                            |
-| **State** x            | Position p (world), velocity v (world), attitude q (quaternion, body → world), angular velocity ω (body)      | 3 + 3 + 4 + 3 = 13 | m, m/s, -, rad/s                 |
-| **Measured outputs** y | Mocap: position and attitude. IMU: specific force and angular velocity.                                       | -                  | m, -, m/s², rad/s                |
+| | What | Size | Units |
+| --- | --- | --- | --- |
+| **Input** | Rotor speeds Ω₁..Ω₄ (output of the motor subsystem) | 4 | rad/s |
+| **State** | Position p (world), velocity v (world), attitude q (quaternion, body → world), angular velocity ω (body) | 3 + 3 + 4 + 3 = 13 | m, m/s, -, rad/s |
+| **Measured outputs** | Mocap: position and attitude. IMU: specific force and angular velocity. | - | m, -, m/s², rad/s |
 
-Frames: world z up, body x forward, y left, z up. SI units, radians, quaternions (team norms).
+### 2.3 Model
 
-### 2.2 Model
+**Motor subsystem.** The ESC passes part of the battery voltage to the motor, so the motor speed depends on the effective voltage $V_m$ and not on PWM alone. The motor and propeller behave as a first-order system:
 
-**Motor subsystem** (first order, as in Gräfe et al.[^2]):
+$$V_m = \frac{\text{PWM}}{65535}\,V_{bat}, \qquad \Omega_{cmd} = c_0 + c_1 V_m, \qquad \dot\Omega_i = \frac{\Omega_{cmd,i} - \Omega_i}{\tau_m}$$
 
-$$\dot\Omega_i = \frac{K\,u_i - \Omega_i}{\tau_m}, \qquad f_i = F(\Omega_i), \qquad \tau_{f,i} = \tau_f(\Omega_i)$$
+Thrust and yaw (reaction) torque of each rotor, standard quadratic model:
 
-F is the thrust curve and $\tau_f$ the yaw (drag) torque curve of one rotor.
+$$f_i = k_F\,\Omega_i^2, \qquad \tau_{f,i} = k_M\,\Omega_i^2$$
+
+If the residuals of the fits in E4 curve, a higher-order polynomial in $\Omega$ is used instead (Gräfe et al.[^2] use a cubic).
 
 **Rigid-body subsystem** (Newton-Euler), with Ω₁..Ω₄ as inputs:
 
-$$\dot{\mathbf p} = \mathbf v, \qquad m\dot{\mathbf v} = R\,\mathbf e_3 \sum_i F(\Omega_i) - m g\,\mathbf e_3 + \mathbf f_a$$
+$$\dot{\mathbf p} = \mathbf v, \qquad m\dot{\mathbf v} = R\,\mathbf e_3 \sum_i f_i - m g\,\mathbf e_3 + \mathbf f_a$$
+
 $$\dot{\mathbf q} = \tfrac12\,\mathbf q \otimes [0,\ \boldsymbol\omega], \qquad J\dot{\boldsymbol\omega} = \boldsymbol\tau - \boldsymbol\omega \times J\boldsymbol\omega$$
 
-Torques from the four rotors (X configuration, arm offset a along x and y):
+Torques from the four rotors (X configuration, lever arm $\ell$ along x and y). The yaw torque also has a part from accelerating the rotors themselves:
 
-$$\tau_x = a(-f_1 - f_2 + f_3 + f_4), \quad \tau_y = a(-f_1 + f_2 + f_3 - f_4), \quad \tau_z = -\tau_{f,1} + \tau_{f,2} - \tau_{f,3} + \tau_{f,4}$$
+$$\tau_x = \ell(-f_1 - f_2 + f_3 + f_4), \quad \tau_y = \ell(-f_1 + f_2 + f_3 - f_4), \quad \tau_z = \sum_i s_i\left(\tau_{f,i} + J_m\dot\Omega_i\right), \quad s = (-1, +1, -1, +1)$$
 
 Aerodynamic drag (simple model from Förster[^1], eq. 4.2):
 
 $$\mathbf f_a = R\,K_{D}\,\Omega_\Sigma\,R^{T}\dot{\mathbf p}, \qquad K_{D} = \mathrm{diag}(K_{D_{\perp}}, K_{D_{\perp}}, K_{D_{\parallel}}), \qquad \Omega_\Sigma = \textstyle\sum_i |\Omega_i|$$
 
-**Connected model (for simulation and control):** we feed the output $\Omega\,$ of the motor subsystem into the rigid body. Together they give the full 17-state model of the first draft.
+**Connected model (for simulation and control):** feed the output Ω of the motor subsystem into the rigid body. Together they give the full 17-state model of the first draft.
 
-### 2.3 Parameters
+### 2.4 Parameters and literature values
 
-Motor subsystem: thrust curve, $K\,$, yaw torque, $f_{max}\,$, battery voltage effect, $\tau_{m}\,, J_{m}\,$. Rigid-body subsystem: $m$, geometry, center of mass, inertia, drag.
+Motor subsystem: $c_0$, $c_1$, $k_F$, $k_M$, $f_{max}$, $\tau_m$, $J_m$. Rigid-body subsystem: $m$, center of mass, $L_a$, $\ell$, $R_p$, inertia, drag.
 
-| Parameter | Symbol | Units | Brushed CF 2.0, Förster[^1] | CFB, Gräfe et al.[^2] | Our ODE sim now | Experiment |
-| --- | --- | --- | --- | --- | --- | --- |
-| Mass | $m$ | $\mathrm{kg}$ | $0.028$ | $0.040$ (no guards), $0.044$ (with guards) | $0.039$ | E0 |
-| Arm geometry | $a$ or $\ell$ | $\mathrm{m}$ | - | $\ell = 0.0707$ ("width", definition to check) | $L = 0.050$ (center to motor) | E0 |
-| Center of mass offset | $\mathbf r_G$ | $\mathrm{m}$ | - | not identified | $\mathbf 0$ | E0 |
-| Inertia | $I_{xx},\ I_{yy},\ I_{zz}$ | $\mathrm{kg\,m^2}$ | $(1.66,\ 1.67,\ 2.93)\times 10^{-5}$ | $(1.8,\ 2.4,\ 3.0)\times 10^{-5}$ (no guards), fitted from flight | $(2.5,\ 2.5,\ 4.0)\times 10^{-5}$ | E1 |
-| Products of inertia | $I_{xy},\ I_{xz},\ I_{yz}$ | $\mathrm{kg\,m^2}$ | $(0.83,\ 0.72,\ 1.80)\times 10^{-6}$ | not identified | $0$ | E1 |
-| Thrust curve | $F(\Omega)$ or $f(u)$ | $\mathrm{N}$ | quadratic in $u$ (eq. 3.3) | cubic in $\Omega$ (eq. 9) | first-order lag on thrust, no curve | E2 |
-| Rotor speed map | $K$ ($\Omega$ per unit command) | $\mathrm{rad/s}$ | linear in $u$ (eq. 3.4) | $K = 2.9\times 10^{3}$ | - | E2 |
-| Yaw torque | $\tau_f(\Omega)$ or $k = \tau_f / f$ | $\mathrm{N\,m}$ or $\mathrm{m}$ | $k = 0.005965$ | cubic in $\Omega$ (eq. 10) | $k = 0.006$ | E2 |
-| Max thrust per motor | $f_{max}$ | $\mathrm{N}$ | $\approx 0.15$ | not given ($T/W \approx 3$) | $0.25$ | E2 |
-| Battery voltage effect | - | - | not studied | not modeled | - | E2 |
-| Motor time constant | $\tau_m$ | $\mathrm{s}$ | first-order discrete transfer function $H(z)$ | $0.05$ (single value) | $0.05$ | E3 |
-| Rise vs fall time constant | $\tau_{m,up},\ \tau_{m,down}$ | $\mathrm{s}$ | - | not separated | - | E3 |
-| Motor inertia | $J_m$ | $\mathrm{kg\,m^2}$ | - | $0.5\times 10^{-7}$ | - | E3 / E5 |
-| Drag | $K_{D_\perp},\ K_{D_\parallel}$ | $\mathrm{kg/rad}$ | $-9.18\times 10^{-7},\ -10.31\times 10^{-7}$ | not modeled | linear, $0.01\ \mathrm{N\,s/m}$ | E4 |
+| Parameter                   | Symbol                          | Units                                  | Brushed CF 2.0, Förster[^1]                   | CFB, Gräfe et al.[^2]                                                                                              | CFB, Crazyflow[^3]                   | CFB, Busetto et al.[^4]                              | Our ODE sim now                   | Experiment    |
+| --------------------------- | ------------------------------- | -------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------ | ---------------------------------------------------- | --------------------------------- | ------------- |
+| Mass                        | $m$                             | $\mathrm{kg}$                          | $0.028$                                       | $0.040$ (no guards), $0.044$ (with guards)                                                                         | $0.0434$                             | $0.045$                                              | $0.039$                           | E1            |
+| Center of mass offset       | $x_{CoG}, y_{CoG}, z_{CoG}$     | $\mathrm{m}$                           | -                                             | not identified                                                                                                     | -                                    | -                                                    | $0$                               | E1, E3        |
+| Arm length, center to motor | $L_a$                           | $\mathrm{m}$                           | -                                             | -                                                                                                                  | -                                    | -                                                    | $0.050$                           | E2            |
+| Lever arm (roll, pitch)     | $\ell$                          | $\mathrm{m}$                           | -                                             | $0.0707$ given as "width", probably the motor-to-motor side, so $\ell \approx 0.0354$                              | -                                    | -                                                    | $0.0354$ ($0.050/\sqrt2$)         | E2            |
+| Propeller radius            | $R_p$                           | $\mathrm{m}$                           | -                                             | -                                                                                                                  | -                                    | -                                                    | -                                 | E2            |
+| Inertia                     | $I_{xx},\ I_{yy},\ I_{zz}$      | $\mathrm{kg\,m^2}$                     | $(1.66,\ 1.67,\ 2.93)\times 10^{-5}$          | $(1.8,\ 2.4,\ 3.0)\times 10^{-5}$ (no guards), $(3.3,\ 3.6,\ 5.9)\times 10^{-5}$ (with guards), fitted from flight | $(2.5,\ 2.8,\ 4.9)\times 10^{-5}$    | $(2.4,\ 2.4,\ 3.2)\times 10^{-5}$ (from a simulator) | $(2.5,\ 2.5,\ 4.0)\times 10^{-5}$ | E3            |
+| Products of inertia         | $I_{xy},\ I_{xz},\ I_{yz}$      | $\mathrm{kg\,m^2}$                     | $(0.83,\ 0.72,\ 1.80)\times 10^{-6}$          | not identified                                                                                                     | -                                    | -                                                    | $0$                               | E3 (optional) |
+| Thrust coefficient          | $k_F$                           | $\mathrm{N\,s^2/rad^2}$                | quadratic in command                          | $4.2\times 10^{-8}$\* (cubic in $\Omega$)                                                                          | $3.8\times 10^{-8}$\*                | $3.7\times 10^{-8}$                                  | no curve, thrust lag only         | E4            |
+| Motor speed map             | $c_0,\ c_1$                     | $\mathrm{rad/s},\ \mathrm{rad/(s\,V)}$ | linear in command                             | $K = 2.9\times 10^{3}$ (per unit command)                                                                          | $c_0 \approx 310$, $c_1 \approx 630$ | -                                                    | -                                 | E4            |
+| Max thrust per motor        | $f_{max}$                       | $\mathrm{N}$                           | $\approx 0.15$                                | not given ($T/W \approx 3$)                                                                                        | -                                    | -                                                    | $0.25$                            | E4            |
+| Motor time constant         | $\tau_m$                        | $\mathrm{s}$                           | first-order discrete transfer function $H(z)$ | $0.050$                                                                                                            | $0.065$\*                            | not reported                                         | $0.050$                           | E5            |
+| Yaw torque coefficient      | $k_M$                           | $\mathrm{N\,m\,s^2/rad^2}$             | $k = 0.005965\ \mathrm{m}$ (torque/thrust)    | $1.4\times 10^{-10}$\* (cubic in $\Omega$)                                                                         | $2.4\times 10^{-10}$\*               | $0.77\times 10^{-10}$                                | $k = 0.006\ \mathrm{m}$           | E6            |
+| Rotor inertia               | $J_m$                           | $\mathrm{kg\,m^2}$                     | -                                             | $0.5\times 10^{-7}$                                                                                                | -                                    | -                                                    | -                                 | E6            |
+| Drag                        | $K_{D_\perp},\ K_{D_\parallel}$ | $\mathrm{kg/rad}$                      | $-9.18\times 10^{-7},\ -10.31\times 10^{-7}$  | not modeled                                                                                                        | -                                    | -                                                    | linear, $0.01\ \mathrm{N\,s/m}$   | E7            |
 
-**What this tells us:** Gräfe et al.[^2] give most of the values for our drone, but we cannot use them as they are, for three reasons:
-1. **Different configuration.** Their values are for their setup (guards or no guards, battery, no mocap markers). Guards alone change their inertia by almost 2×. Two units of the same model also differ a little.
-2. **Some values were fitted, not measured.** The inertia was tuned until their simulation matched their flights. A fitted value can absorb other model errors, so it is not necessarily the true inertia.
-3. **Some values are missing:** center of mass, products of inertia, rise vs fall time constant, battery voltage effect, drag.
+\* Calculated for the second protocol draft from the published fits, at a speed of 1600 rad/s, close to hover.
 
-So we measure everything directly on our drone and use the Gräfe et al.[^2] values as a cross-check: close values give confidence in both our method and the result, and large differences tell us where to look for a mistake or a configuration difference. Förster[^1] measured a different drone (the older brushed one), so we do not compare values with him. From Förster[^1] we take the **methods**, and a sense of the expected order of magnitude.
+**What this tells us:** several groups give values for our drone, but we cannot use them as they are, for three reasons:
+1. **Different configuration.** Their values are for their setup (guards or no guards, battery, decks, markers). Guards alone change Gräfe et al.'s[^2] inertia by almost 2×, and the three published sets disagree with each other by up to 60 % (for example $I_{zz}$ and $k_M$). Two units of the same model also differ a little.
+2. **Some values were fitted, not measured.** Gräfe et al.[^2] tuned the inertia until their simulation matched their flights, and Busetto et al.[^4] took theirs from a simulator. A fitted value can absorb other model errors, so it is not necessarily the true value.
+3. **Some values are missing:** center of mass, products of inertia, drag, and for most sets the rotor inertia.
 
----
-
-## 3. Protocol template
-
-Every experiment below has the same sections: **Goal, Background, Equipment, Setup, Procedure, Data processing, Verification, Risks.**
+So we measure everything directly on our drone and use the published values only to detect gross errors: close values give confidence in both our method and the result, and large differences tell us where to look for a mistake or a configuration difference. Förster[^1] measured a different drone (the older brushed one), so we do not compare values with him. From Förster[^1] we take the **methods**, and a sense of the expected order of magnitude.
 
 ---
 
-## E0. Mass, geometry and center of mass
+## 3. Lab preparation
 
-**Goal.** m to ±0.1 g. Arm geometry to ±0.5 mm. Center of mass to ±1 mm. Measured for **the exact flight configuration** (battery, mocap markers or marker deck, propeller guards if used, any other deck).
+### 3.1 Safety checklist
 
-**Background.** Every other experiment depends on these values. Gräfe et al.[^2] shows that guards alone change the mass by 4 g and the inertia by up to 2×, so the configuration must be fixed first.
+- Everyone in the lab wears safety glasses whenever a propeller may spin. Hair and sleeves tied back.
+- Do not stand in the plane of the propellers. Do not touch the drone while the battery is connected, except in E3 (no motors running there).
+- Every rig is bolted, clamped or held down with a weight. Before the first run, pull it by hand with a force greater than the maximum total thrust (about 1.2 N).
+- Before every series, check that the propellers are seated properly.
+- LiPo batteries: charge under supervision inside a dedicated bag. Do not use a swollen or dented cell. Stop a run when the voltage under load falls below 3.3 V.
+- Limit a high-thrust run to 10 s, followed by at least 20 s of rest for the motors.
+- Two people in every run with spinning motors: one at the computer and one watching the drone.
+- **Stopping the motors.** The bench experiments use the override parameter `motorPowerSet.enable`. According to the firmware source[^5], as long as it is not zero, neither disarming nor the normal emergency stop will stop the motors, and losing the radio link does not stop them either. To stop: set `motorPowerSet.enable` to 0. Backup: disconnect the battery with an insulated pull cord. Test both methods **without propellers** before the first run.
 
-**Equipment.** Scale with 0.01 g resolution. Caliper. Thin string, a hook or clamp, a plumb line, a phone camera.
+### 3.2 Fixing the configuration
 
-**Setup.** Decide and write down the flight configuration. Use it in E0 to E5.
+All experiments are done on the drone in the configuration expected in flight: battery, decks (including the Flow deck needed in E6), reflective markers, guards if used. Before starting, photograph the drone and give the configuration a name (for example CFB-A). Use only this configuration. If it changes, E1 and E3 must be repeated. Gräfe et al.[^2] show why: guards alone change the mass by 4 g and the inertia by almost 2×.
 
-**Procedure.**
-1. Weigh the full drone 5 times (take it off and put it back each time). Also weigh the battery, the guards and the marker parts on their own.
-2. Measure motor-to-motor distances (both diagonals and the four sides) with the caliper, at the motor shafts.
-3. Center of mass: hang the drone by a string from one point on its frame, take a photo from above with the plumb line visible. Repeat from a second, different point. The center of mass is where the two vertical lines cross. Do a third point as a check. For the vertical (z) position, repeat with the drone hanging on its side.
+### 3.3 Firmware and data logging
 
-**Data processing.** Mean and standard deviation of the mass. Arm offset a = (motor-to-motor diagonal)/2 × 0.707. Center of mass from the photo lines.
+- Install firmware version 2026.08 or later. Earlier versions (2026.04 was checked) do not log the motor speed[^6].
+- Keep the default setting that enables **bidirectional DShot**. With it, each ESC reports its motor speed back to the flight controller, so **the drone measures its own rotor speeds**. This answers the main open question of our first draft, and is what makes the two-subsystem model of section 2 practical.
+- Write a short script with the cflib library that sets the motor commands and records the variables of Table 1 to a CSV file every 10 ms. The variables are recorded in two groups: the motor group (PWM, motor speeds, battery voltage) and the motion group (gyroscope).
+- In E5 it is preferable to log to a microSD card at 500 Hz, if available. Otherwise the radio link is enough.
+- All timestamps come from **the drone's clock**, not the computer's. This avoids the radio-delay problem that Förster[^1] could not remove (about 57 ms round trip, the same order as the motor time constant).
 
-**Verification.** Sum of the part masses equals the full mass. Third hanging point passes through the found center of mass.
+**Table 1.** Firmware parameters and log variables.
 
-**Risks.** Changing the configuration later (new battery, new deck) invalidates the results. Write the configuration in the data file name.
+| Name | Meaning | Experiment |
+| --- | --- | --- |
+| `motorPowerSet.enable` | 0 = normal flight. 1 = direct PWM command to each motor, without battery voltage compensation. 2 = as 1, with the m1 command sent to all four motors | E4, E5 |
+| `motorPowerSet.m1` … `m4` | Direct command, 0 to 65535 | E4, E5 |
+| `motor.m1` … `m4` | PWM value actually sent to the motor, 0 to 65535 | E4, E5 |
+| `motor.m1_rpm` … `m4_rpm` | Motor speed in RPM. The value 65535 marks an invalid sample | E4, E5, E6 |
+| `pm.vbatMV` | Battery voltage in mV | E4, E5, E6 |
+| `gyro.x`, `gyro.y`, `gyro.z` | Angular rate about the three axes in deg/s | E3, E6, E9 |
+| `acc.x`, `acc.y`, `acc.z` | Accelerometer in units of g | E9 (optional elsewhere) |
 
----
+### 3.4 Calibration before the first run
 
-## E1. Moments of inertia (pendulum)
+- **Scale:** on a stable surface, zeroed.
+- **Motor speed:** put reflective tape on one propeller and compare `motor.m1_rpm` with an optical tachometer at about 8000, 15000 and 20000 RPM. If they agree within 1 %, the drone's readings can be trusted. A constant ratio between them usually means the tachometer counts each blade, so divide its reading by the number of blades. *If no tachometer is available:* a phone recording of the motor sound gives the blade-pass frequency (number of blades × revolutions per second) as a rough cross-check.
+- **Battery voltage:** compare `pm.vbatMV` with a multimeter and record the offset, if any.
+- **Air:** on every lab day, record the room temperature and air pressure, because thrust is proportional to air density.
 
-**Goal.** Ixx, Iyy, Izz to about ±5 %. Products of inertia if time allows.
+### 3.5 Repeats and uncertainty
 
-**Background.** Förster[^1] (chapter 2) compared three methods and chose the pendulum because it is simple and accurate. A body swinging about an axis has a period that depends on its inertia about that axis. With small angles the linearized motion is
+Every result is reported as a mean with a 95 % confidence interval:
 
-$$I_a\ddot\varphi = -mgr\,\varphi - M_{fr}\dot\varphi, \qquad I_a = \frac{mgr}{\omega_0^2}$$
+$$\overline{x} \pm t_{95}\,\frac{s}{\sqrt{N}}$$
 
-where r is the distance from the axis to the center of mass and ω₀ comes from the measured swinging. The parallel axis theorem then moves the result to the center of mass. Measuring about 6 axes (x, y, z and three diagonal axes) gives the full inertia matrix by solving 6 linear equations (Förster[^1] eq. 2.2).
-
-Gräfe et al.[^2] instead fitted the inertia by matching simulated and real flight trajectories. That is a good cross-check but not a direct measurement.
-
-**Option A, as in Förster[^1]:** horizontal axis on a ball bearing and an encoder, with a 3D printed mounting cube that holds the drone in 6 orientations.
-**Option B, simpler (proposed):** bifilar pendulum. Hang the drone from two parallel threads of length L, distance D apart, symmetric about the center of mass. Twist it slightly about the vertical axis and let it oscillate. Then
-
-$$I = \frac{m g D^2 T^2}{16\pi^2 L}$$
-
-Hang the drone in three orientations to get Izz, Ixx, Iyy. No encoder needed: the period can be measured with a phone camera (slow motion) or with mocap. Trifilar (three threads) is more stable and works the same way.
-
-**Equipment.** Option B: thin fishing line, a rigid top bar, a ruler, a phone camera with slow motion or the mocap system, a light 3D printed or cardboard holder for the side orientations. Option A: encoder, ball bearing, aluminium frame, 3D printed cube (as in Förster[^1]).
-
-**Setup.** Measure L and D to ±1 mm. Make sure the threads are vertical and the center of mass is exactly between them (use E0).
-
-**Procedure.**
-1. Mount the drone for rotation about z. Twist by about 10° (small angle) and release.
-2. Record at least 20 periods. Repeat 5 times.
-3. Repeat for x and y (drone hanging on its side in the holder).
-4. Measure the holder alone the same way and subtract its inertia.
-
-**Data processing.** Measure T from the time of 20 periods (less timing error than single periods). Compute I with the formula above. Subtract the holder. Report mean ± std. Optionally fit a damped sine (as in Förster[^1]) to also get friction.
-
-**Verification.** As in Förster[^1], section 2.6: build a test body with known, easy-to-compute inertia (for example a PMMA or aluminium cuboid with mass close to the drone), measure it with the same rig, and compare to the formula I = m(a² + b²)/12. The error on the test body is the error of the method. Also compare with Gräfe et al.[^2].
-
-**Risks.** Large angles (keep below about 15°). Swinging instead of twisting (release gently). Threads that stretch. Air drag on the guards (record with and without guards).
+$s$ is the standard deviation of the $N$ repeats. $t_{95}$ is 4.30 for three repeats and 2.78 for five. A measurement point is rejected only for a documented physical reason, for example a knock on the table.
 
 ---
 
-## E2. Static motor maps
+## 4. Protocol template
 
-**Goal.** For one motor at a time: command → thrust, command → rotor speed, thrust → yaw torque, over the full command range. Also the effect of battery voltage.
-
-**Background.** The controller computes thrust in newtons, but the motors receive a command. The mixer needs the map between them. Förster[^1] (section 3.3) measured each map at steady state: send a constant command, wait about 10 s, average the force. The load cell signal is very noisy (rotor vibration), so averaging over the steady part is the key. Förster[^1] used **two opposite motors** together to double the signal and improve the signal-to-noise ratio. Gräfe et al.[^2] measured thrust and torque as functions of rotor speed on a test bed built from a scale and a rotating arm, and fitted cubic polynomials.
-
-Battery voltage is not modeled in Gräfe et al.[^2], but since the command is proportional to motor voltage, the same command should give less thrust on a weaker battery. This matters because flights on the flight day will be at different battery levels.
-
-Only thrust and yaw torque need to be measured. A single rotor produces just two things: a thrust force along its shaft and a reaction torque around its shaft. The roll and pitch torques are not a separate motor property: they come from thrust acting at the end of the arm (torque = thrust × arm offset), so they follow from the thrust curve here and the geometry from E0.
-
-> [!WARNING]
-> **We do not have a load cell in the lab** (22.12.2026). Option C below is our main plan. Options A and B stay in case we can borrow one.
-
-**Equipment.** Option A: 6-axis force/torque sensor (load cell), as in Förster[^1]. Option B: precision scale with the drone mounted upside down or on an arm, as in Gräfe et al.[^2] and in the Förster[^1] verification (section 3.3.1, figure 3.8). Rotor speed: the ESC telemetry, if the firmware can log it (**to check**), or an optical tachometer with reflective tape on both blades (divide the reading by 2, Förster[^1] eq. 3.2). Lab power supply or a set of batteries at known voltage. A firmware or cflib script that sets a constant command on chosen motors.
-
-**Setup.** Mount the drone rigidly, **away from the table and the scale** to avoid ground effect, as Förster[^1] found in its verification. Log the battery voltage with the onboard log.
-
-**Option C, without a load cell (main plan).** Only a precision scale and simple parts:
-
-*C1. Thrust: drone on a tall stand on the scale.*
-1. Fix the drone firmly on top of a light, tall stand (for example a 15 to 20 cm tube or a 3D printed tower), with tape or zip ties. Put the stand on a precision scale (0.01 g resolution, 200 to 500 g capacity).
-2. Keep the propellers at least 3 propeller diameters away from the scale, the table and any wall, to avoid ground effect.
-3. Make sure the stand and the drone together weigh more than the total thrust, so the drone does not lift off.
-4. Zero the scale with the motors off. Running the motors lifts the drone, so the reading drops: $f = (r_{off} - r_{on})\,g$, where r is the scale reading in kg.
-
-*C2. Yaw torque: lever on the scale.*
-1. Mount the drone on a vertical pivot that turns with low friction (a small ball bearing or a lazy-Susan bearing), so it can only rotate about the body z axis.
-2. Attach a light, rigid rod sticking out sideways, with a known length r from the pivot (for example 20 cm, to get a readable force from a small torque).
-3. Let the end of the rod rest on a small post on the scale. Run the motor pair in the direction that pushes the rod down.
-4. The reaction torque presses the rod on the scale: $\tau_z = F_{scale}\,r$.
-
-*C2 alternative, no scale:* on the same pivot without the rod, spin up the diagonal pair and log the onboard gyro. Then $\tau_z = (I_{zz} + I_{pivot})\,\dot\omega_z$. This needs $I_{zz}$ from E1 first.
-
-*Rotor speed* cannot be measured with a scale: use ESC telemetry if the firmware can log it, or an optical tachometer.
-
-*Check:* run a single motor in C1 with the stand under the drone's center. The scale then also feels the roll or pitch torque, which should equal thrust × arm offset (a check on the geometry).
-
-**Procedure.**
-1. Start logging (force/torque or scale reading, command, rotor speed, battery voltage). With Option C, run the thrust sweep on the C1 stand and the yaw torque sweep on the C2 pivot separately.
-2. Set a constant command on two opposite motors. Wait about 10 s.
-3. Set the command to 0. Stop logging.
-4. Repeat from 0 to full command in at least 20 equal steps. Then repeat the whole sweep downward (checks for hysteresis).
-5. Repeat for the other pair of motors.
-6. Repeat the full sweep at 3 battery levels (for example full, middle, near empty) or with a power supply at 3 voltages.
-
-**Data processing.** For each step, average the force, torque and rotor speed over the steady part. With Option C: thrust from C1, $f = (r_{off} - r_{on})\,g$, and yaw torque from C2, $\tau_z = F_{scale}\,r$. Fit: thrust vs command (quadratic, Förster[^1]), thrust vs rotor speed (cubic, Gräfe et al.[^2]), torque vs thrust (linear, gives k), rotor speed vs command (linear, gives K). Then fit the battery voltage effect, for example thrust as a function of command × voltage.
-
-**Verification.** Förster[^1] verified the load cell with a scale. We can do the opposite. Also: the command that gives 4 × thrust = m·g must match the hover command seen in flight (E5).
-
-**Risks.** Propeller hitting the stand. Motor heating at high command (pause between steps). Ground effect. Loose mount (vibration). Safety: tie the drone down well, wear glasses.
+Every experiment below has the same sections: **Goal, Background, Equipment, Setup and procedure, Raw data to record, Data processing, Checks, Risks.** Sections that do not apply are left out.
 
 ---
 
-## E3. Motor dynamics
+## E1. Mass and center of mass
 
-**Goal.** Motor time constant $\tau_{m}\,$, separately for speeding up and slowing down, and any pure delay.
+**Goal.** Mass $m$ to ±0.1 g, and the horizontal offset of the center of mass, $x_{CoG}$ and $y_{CoG}$, relative to the geometric center, in the flight configuration. The height $z_{CoG}$ comes from E3.
 
-**Background.** How fast a motor reaches a new speed directly limits the attitude controller. In our ODE simulation, changing $\tau_{m}\,$ from 50 ms to 80 ms made the attitude loop unstable with the current gains. Gräfe et al.[^2] found $\tau_{m}\,$ = 50 ms for the CFB, measuring rotor speed with an infrared sensor and reflective band under the propeller. Förster[^1] (section 3.4) used sinusoidal inputs at many frequencies and fitted a first-order discrete transfer function. Förster[^1] also reports a problem with time synchronization: the radio latency (about 57 ms round trip) was in the same order as the motor time constant and could not be fully removed.
+**Background.** Every other experiment depends on these values. An offset center of mass means the four motors do not share the weight equally in hover, and the real lever arms are not all equal to $\ell$.
 
-**Proposed improvement.** Log the command and the rotor speed **on the drone** (same clock, firmware log), not through the radio. This removes the synchronization problem from Förster[^1].
+**Equipment.** Digital scale with 0.01 g resolution. Calipers. A rigid block at the height of the scale (adjusted with sheets of paper). Spirit level.
 
-**Equipment.** As in E2, plus fast logging (at least 500 Hz). Rotor speed from ESC telemetry if available, otherwise an infrared sensor deck as in Gräfe et al.[^2].
+**Setup and procedure.**
+1. Zero the scale and weigh the complete drone, including the battery. Lift, zero and repeat **5 times**.
+2. Weigh separately, once each, the battery, every deck and the set of guards. Their sum with the bare drone should match the total mass.
+3. Place the two front feet on the scale and the two rear feet on the block (Figure 2a). Check with the spirit level that the drone is horizontal and record the reading $R_f$. Repeat **3 times**, placing the drone anew each time.
+4. Turn the drone so that the two left feet are on the scale (Figure 2b). Record $R_l$, **3 times**.
+5. Measure the distance between the front and rear contact points, $a_x$, and between the left and right contact points, $a_y$.
 
-**Without a load cell.** A kitchen or pocket scale **cannot** be used here: it filters its reading and updates only a few times per second, while $\tau_{m}\,$ is about 50 ms. Options, from best to simplest:
-1. **ESC telemetry** logged on the drone (best: no extra hardware, same clock as the command).
-2. **Phone microphone.** A spinning propeller hums at its blade-pass frequency (number of blades × revolutions per second). A spectrogram of the recording gives rotor speed over time. Cheap, but must be tested before we rely on it, and the recording must be synchronized with the command (for example with an LED flash or a short motor pulse at the start).
-3. **Cheap load cell kit** (1 kg load cell, HX711 board, Arduino). Fine for E2, but it samples at most about 80 Hz, only about 4 samples per $\tau_{m}\,$, so borderline for E3.
+![Placing the drone on the scale and on the block](images/fig02_cog_on_scale.png)
 
-A phone slow-motion video is not fast enough: at about 450 revolutions per second the blades turn many times between frames.
+**Figure 2.** Placing the drone on the scale. (a) Front feet (M1, M4) on the scale. (b) Left feet (M3, M4) on the scale. Top row: top view. Bottom row: side view. A: scale. B: block. C: spirit level. The crossed circle is the center of mass (offset exaggerated).
 
-**Procedure.**
-1. Steps: from a middle command, step up by +20 % and hold 1 s, step down back and hold 1 s. Repeat 10 times. Repeat at 3 different base commands.
-2. Optional, as in Förster[^1]: sinusoidal commands around the hover command at 10 or more frequencies, from about 0.5 Hz to 20 Hz.
+**Raw data to record.** Five total masses, the component masses, three $R_f$ and three $R_l$ (all in g), and $a_x$, $a_y$ (in mm).
 
-**Data processing.** Fit Ω(t) = Ω_end + (Ω_start − Ω_end)·e^(−(t − t_d)/$\tau_{m}\,$) to each step. Report $\tau_{m,up}\,$, $\tau_{m,down}\,$ and the delay t_d. For the sine option, compute gain and phase at each frequency and fit a first-order model.
+**Data processing.** The mass is the mean of the five readings. The offsets come from a moment balance about the points resting on the block:
 
-**Verification.** Simulate the identified model with the measured command and compare with the measured rotor speed (as in Förster[^1], section 3.4.5).
+$$x_{CoG} = a_x\left(\frac{R_f}{m} - \frac{1}{2}\right), \qquad y_{CoG} = a_y\left(\frac{R_l}{m} - \frac{1}{2}\right)$$
 
-**Risks.** Logging rate too low for a 50 ms time constant (need at least 10 samples per $\tau_{m}\,$). Vibration noise on the force signal: use rotor speed, not force, for the dynamics.
+A positive $x_{CoG}$ means the nose is heavier, a positive $y_{CoG}$ means the left side is heavier.
+
+**Checks.**
+- Air currents affect a reading at 0.01 g resolution. Switch off the air conditioner or use a draught shield.
+- Expected mass: 34 g with legs or 37 g with guards according to the manufacturer[^7] (without decks). Compare also with Gräfe et al.[^2] (40 to 44 g).
+- The offsets should be smaller than 2 mm.
+- *Alternative check:* hang the drone by a string from two different points and photograph it with a plumb line (a string with a weight). Each vertical line drawn **on the drone** passes through the center of mass, so the two lines cross at it.
+
+**Risks.** Changing the configuration later invalidates the results. Write the configuration name in the data file name.
 
 ---
 
-## E4. Aerodynamic drag
+## E2. Geometry
 
-**Goal.** Drag coefficients $K_{D_{\perp}}\,$ (horizontal) and $K_{D_{\parallel}}\,$ (vertical) of the simple model in section 2.2.
+**Goal.** Arm length $L_a$, lever arm $\ell$ and propeller radius $R_p$.
 
-**Background.** Förster[^1] (chapter 4) tried to fit drag from flight data with Vicon, but rejected it because the brushed Crazyflie was too small to carry enough markers. Instead it blew air on the drone mounted on the load cell, with a fan, a tube, a funnel and a honeycomb to make the flow even, at 3 angles and 5 wind speeds, for 7 motor commands (112 runs). Gräfe et al.[^2] does not model aerodynamic drag.
+**Background.** $\ell$ turns the thrust differences into roll and pitch torques (section 2.3), so an error in $\ell$ goes directly into the attitude dynamics.
 
-**Option A, bench, as in Förster[^1]:** wind generator + load cell + anemometer.
-**Option B, arena (proposed):** the CFB is heavier and can carry a marker deck, so the flight-based method that Förster[^1] could not use may work now. Fly straight passes at constant speeds (for example 0.5, 1.0, 1.5 m/s) in x, y and z. From mocap (position, attitude) and the onboard log (measured rotor speeds → thrust via the E2 thrust curve), compute f_a from section 2.2 and fit $K_{D_{\perp}}\,$ and $K_{D_{\parallel}}\,$ by least squares.
+**Equipment.** Calipers with 0.02 mm resolution and at least 150 mm length. Optional cross-check: a flatbed scanner, or a phone camera 1 m above the drone with a ruler in the picture.
+
+**Setup and procedure.**
+1. Remove the propellers and disconnect the battery.
+2. Measure the two diagonals between the motor shafts: $d_{13}$ from M1 to M3, and $d_{24}$ from M2 to M4 (Figure 3a). Measure between the outer edges of the two shafts and subtract one shaft diameter (Figure 4).
+3. Measure the sides the same way: front-to-rear $s_x$ (two pairs) and right-to-left $s_y$ (two pairs).
+4. Measure the tip-to-tip diameter of the four propellers. $R_p$ is half the diameter.
+5. Repeat each measurement 3 times, preferably by two different people.
+
+![Measured and calculated distances in the top view](images/fig03_geometry_distances.png)
+
+**Figure 3.** (a) Measured distances: the diagonals $d_{13}$ and $d_{24}$, and the sides $s_x$ and $s_y$. (b) Calculated distances: the arm length $L_a$ and the lever arm $\ell$. $R_p$ is the propeller radius.
+
+![Measuring the distance between two shafts](images/fig04_caliper_shafts.png)
+
+**Figure 4.** The calipers measure $W$ between the outer edges. Subtracting one shaft diameter $D_s$ gives the distance between the centers.
+
+**Raw data to record.** Two diagonals, four sides and four propeller diameters, three repeats each (in mm).
+
+**Data processing.**
+
+$$L_a = \frac{d_{13} + d_{24}}{4}, \qquad \ell = \frac{\overline{s}_x + \overline{s}_y}{4}$$
+
+**Checks.**
+- The nominal diagonal is 100 mm[^7], so $L_a \approx 50$ mm and $\ell \approx 35.4$ mm.
+- Geometric check, within 1 %: $\ell = L_a/\sqrt{2}$.
+- This also resolves the "width" of 70.7 mm in Gräfe et al.[^2]: it matches the side $s_x = 2\ell$.
+
+---
+
+## E3. Moments of inertia (bifilar pendulum)
+
+**Goal.** $I_{xx}$, $I_{yy}$, $I_{zz}$ to about ±3 %, and the height of the center of mass $z_{CoG}$.
+
+**Background.** The drone hangs on two equal vertical threads and twists back and forth about the vertical axis. The larger the inertia, the slower the oscillation. Förster[^1] (chapter 2) compared several methods and chose a pendulum, with an encoder on a bearing. The bifilar pendulum is simpler and well established for small UAVs (Jardin and Mueller[^9]). Gräfe et al.[^2] instead fitted the inertia from flight trajectories, which makes our direct measurement a useful cross-check. Here the **onboard gyroscope** measures the oscillation, so no camera or encoder is needed.
+
+Where the formula comes from: twisting by a small angle $\theta$ tilts each thread by $\frac{d\theta}{2L}$. Each thread carries $\frac{mg}{2}$, so its horizontal part pushes back with a torque, and together $\tau = \frac{mgd^2}{4L}\theta$. This is a spring, $I\ddot\theta = -\frac{mgd^2}{4L}\theta$, with period $T = 2\pi\sqrt{\frac{4IL}{mgd^2}}$. Solving for $I$ gives equation (E3.2).
+
+**Equipment.**
+- Rigid horizontal bar on a stand, with two notches 70.7 mm apart (or according to the measured $s_x$, $s_y$).
+- Thin thread that does not stretch, for example 0.1 mm braided fishing line.
+- Calipers, ruler or tape measure (1 mm), spirit level, phone camera.
+- Reference body: steel rod, 6 mm diameter, 120 mm long (about 27 g). Can be changed according to the parts we have.
+
+![The three hanging positions](images/fig05_bifilar_positions.png)
+
+**Figure 5.** The three hanging positions. A: nose up, for $I_{xx}$. B: left side up, for $I_{yy}$. C: upside down, on two Y-shaped threads, for $I_{zz}$. The threads are vertical and parallel, a distance $d$ apart, with free length $L$.
+
+**Setup and procedure.**
+1. The battery is connected so the gyroscope can record, and the propellers are fitted because they are part of the inertia. Do not run a motor script, do not arm the drone, and verify that `motorPowerSet.enable` is 0.
+2. First check the method with the steel rod (see Checks). The result should match the calculated inertia within 3 %.
+3. Switch on the drone while it lies still on the table, and wait for the gyroscope calibration to finish.
+4. Hang the drone in position A with loops around the mounts of M1 and M4. Set $L$ to about 500 mm. The two thread lengths must be equal within 1 mm.
+5. Measure $d$ at the top and at the bottom (difference at most 0.5 mm). Measure $L$ on both threads.
+6. Take one photograph from the side, at the drone's eye level, for $z_{CoG}$.
+7. Twist the drone by 5° to 10° about the vertical axis and release it without pushing. The maximum angular rate should stay below 45 deg/s.
+8. Wait for any sideways swinging to die out, then record the gyroscope for 30 s.
+9. Repeat for **5 releases**. After the third, take the drone down and hang it again.
+10. Repeat steps 4 to 9 in position B (loops on M3 and M4). Then position C: one split thread connects the two front mounts and the other the two rear mounts, with the knots exactly above the midpoints of the sides.
+
+**Raw data to record.**
+
+| Quantity | Unit | When |
+| --- | --- | --- |
+| Hanging position and repeat number | - | every repeat |
+| $d$ at top and bottom, $L$ left and right | mm | every hanging |
+| Time and angular rate about the vertical axis: position A `gyro.x`, B `gyro.y`, C `gyro.z` | s, deg/s | 30 s every repeat, 100 Hz |
+| Side photograph in position A | - | once |
+
+**Data processing.**
+
+*Step 1: period.* The angular rate is a decaying cosine:
+
+$$\omega(t) = A\,e^{-\sigma t}\cos\left(\frac{2\pi}{T}\,t + \varphi\right) + b \tag{E3.1}$$
+
+Run an FFT first. Its dominant peak gives the frequency as an initial guess. Then fit (E3.1) by nonlinear least squares and take the period $T$.
+
+*Step 2: inertia.*
+
+$$I = \frac{m\,g\,d^2\,T^2}{16\,\pi^2\,L} \tag{E3.2}$$
+
+*Step 3: height of the center of mass.* In the side photograph of position A, measure the angle $\varphi_s$ between the plane of the motor mounts and the vertical (for example the thread). Then
+
+$$\lvert z_{CoG}\rvert = \left(\frac{s_x}{2} - x_{CoG}\right)\tan\varphi_s$$
+
+The center of mass lies on the side of the mount plane through which the vertical line from the threads passes.
+
+*Step 4: uncertainty of a single value.*
+
+$$\frac{\delta I}{I} = \sqrt{\left(\frac{\delta m}{m}\right)^2 + \left(\frac{2\,\delta d}{d}\right)^2 + \left(\frac{2\,\delta T}{T}\right)^2 + \left(\frac{\delta L}{L}\right)^2}$$
+
+**Checks.**
+- **Reference rod (verification of the method, as Förster[^1] did with a test body).** Hang the rod horizontally on the two threads, twist gently and release. Film at 60 fps for 30 full oscillations. Mark the start and end frames at the same peak, $T = \frac{f_{end} - f_{start}}{60 \times 30}$. Put $T$ and the rod mass $M$ into (E3.2) and compare with $I_{rod} = M\left(\frac{l_{rod}^2}{12} + \frac{r_0^2}{4}\right)$. Agreement within 3 % is required.
+- Expected periods with $L$ = 500 mm: about 1.0 s in positions A and B, about 1.3 s in C.
+- If a second frequency appears in the FFT, the drone is also swinging sideways. Reject the recording and release more gently.
+- In positions A and B the drone should hang within about 10° of vertical. A larger tilt mixes the axes. Correct it by moving the loops.
+- Physical check: each moment of inertia is smaller than the sum of the other two, and $I_{zz}$ is the largest.
+- Compare with the published values in section 2.4 for gross errors only.
+
+**Risks.** The dominant error is the thread distance $d$: 0.5 mm changes the result by 1.4 %. Large angles break the small-angle formula (keep below 10°). Threads that stretch.
+
+**Optional: products of inertia.** Measuring about three more, diagonal axes gives the full inertia matrix (Förster[^1], eq. 2.2). Förster found them about 10× smaller than the main moments, so they are done only if time allows.
+
+---
+
+## E4. Thrust coefficient and motor speed map
+
+**Goal.** In one series of runs: the thrust coefficient $k_F$, the map from PWM and battery voltage to motor speed ($c_0$, $c_1$), and the maximum thrust $f_{max}$.
+
+**Background.** The controller computes thrust in newtons, but the motors receive a PWM command. This experiment gives both halves of that link: PWM and voltage to rotor speed, and rotor speed to thrust. Förster[^1] (section 3.3) measured at steady state with a load cell, averaging over about 10 s because the signal is noisy. We have no load cell, so the drone is mounted **upside down on a tall post on a scale**: the thrust presses the drone down onto the scale, and the air is blown upwards, away from the scale and the table, so there is no ground effect (which Förster found in his verification). Because the drone logs its own rotor speeds, the thrust can be fitted against $\Omega$ directly.
+
+Only thrust is needed here. Roll and pitch torques are not a separate motor property: they come from thrust times the lever arm $\ell$ (section 2.3). The yaw torque is measured in E6.
+
+**Equipment.**
+- Digital scale, 0.01 g resolution, capacity at least 500 g.
+- 3D-printed post, 250 mm high, on a heavy base (150 to 250 g).
+- Four charged batteries.
+- Computer with Crazyradio and the logging script.
+
+![The thrust rig](images/fig06_thrust_rig.png)
+
+**Figure 6.** The thrust rig. A: scale. B: heavy base. C: thin post. D: the drone, mounted upside down. The thrust $F$ presses on the scale and the air is blown upwards. The distance $h$ is at least 250 mm.
+
+**Setup and procedure.**
+1. Mount the drone upside down on the post. Place the rig on the scale and make sure no wires touch anything. Connect a full battery and record the rest reading $R_0$.
+2. Set the four motor commands to 15000, then set `motorPowerSet.enable` to 1. In this mode the drone does not need to be armed.
+3. Wait 2 s, then record the mean reading $R$ over 5 s while the script logs the other variables.
+4. Go through nine levels: PWM from 15000 to 55000 in steps of 5000. Rest the motors 20 s after every three levels.
+5. Stop the motors and record the rest reading again. If it changed by more than 0.05 g, repeat the series.
+6. Do 3 series: rising, falling, rising (the falling series checks for hysteresis). Use a charged battery for each series.
+7. **Maximum thrust:** with a full battery, command 65535 for 2 s, 3 times, with 60 s rest between.
+
+**Raw data to record.**
+
+| CSV column | Unit | Source |
+| --- | --- | --- |
+| sweep, level | - | script |
+| R0, R | g | scale |
+| pwm1 … pwm4 | 0 to 65535 | `motor.m1` … `m4` |
+| n1 … n4 | RPM | `motor.m1_rpm` … `m4_rpm` |
+| vbat | mV | `pm.vbatMV` |
+| temp, pressure | °C, hPa | once a day |
+
+**Data processing.**
+
+*Step 1: thrust.* With the scale readings in kg: $F_{tot} = g\,(R - R_0)$.
+
+*Step 2: thrust coefficient.* For each point $j$, sum the squared speeds of the four motors and fit a line through the origin:
+
+$$S_j = \sum_{i=1}^{4}\Omega_{i,j}^2, \qquad k_F = \frac{\sum_j S_j\,F_{tot,j}}{\sum_j S_j^2}$$
+
+*Step 3: motor speed map.* $V_m = \frac{\text{PWM}}{65535}V_{bat}$ and $\Omega = c_0 + c_1 V_m$. Fit $c_0$, $c_1$ by linear regression over all motors and series. The line is valid only in the measured range. This is also our **battery voltage effect**: the same PWM gives less speed, and so less thrust, on a weaker battery.
+
+*Step 4: air density.* To use $k_F$ on another day or in the arena: $k_F^{new} = k_F\,\frac{\rho_{new}}{\rho_{lab}}$, with $\rho = \frac{p}{287.05\,T_K}$.
+
+**Checks.**
+- Plot the residuals. If they curve, also fit a second-order polynomial in $\Omega$ (or the cubic of Gräfe et al.[^2]). If the fits differ by more than 3 % around hover, report the polynomial too.
+- Expected at PWM 35000 and 3.9 V: total thrust about 40 g, speed about 15000 to 16000 RPM.
+- Expected map from published data[^3]: $c_0 \approx 310$ rad/s and $c_1 \approx 630$ rad/(s·V).
+- $R^2$ of both fits should exceed 0.99.
+- A motor whose speed deviates by more than 3 % from the other three at the same command has a damaged propeller or bearing.
+- Maximum thrust at most about 0.3 N per motor (30 g, datasheet[^7]).
+- In flight (E8): the hover thrust $4k_F\Omega^2$ must equal $mg$.
+
+**Risks.** Propeller hitting the post. Motor heating at high command (keep the rest times). Loose mount (vibration). Rig lifting off: the base must be heavy enough.
+
+---
+
+## E5. Motor time constant
+
+**Goal.** The time constant $\tau_m$: how fast the motor speed follows a change in the command.
+
+**Background.** How fast a motor reaches a new speed directly limits the attitude controller. In our ODE simulation, changing $\tau_m$ from 50 ms to 80 ms made the attitude loop unstable with the current gains. Gräfe et al.[^2] found $\tau_m$ = 50 ms for the CFB, with an infrared sensor under the propeller. Förster[^1] (section 3.4) used sinusoidal inputs and could not fully remove the radio delay (about 57 ms round trip). Here the drone logs both the command and the speed on its own clock, which removes that problem. A kitchen scale is far too slow for a 50 ms time constant, so only the logged rotor speed is used.
+
+**Equipment.** The rig from E4 (Figure 6) with all propellers (the propeller is part of the motor's load, so without it $\tau_m$ would come out too short). Two charged batteries. Computer with Crazyradio and a script that switches the commands and logs the data.
+
+**Setup and procedure.**
+1. Mount the drone upside down on the post, as in E4.
+2. Connect a full battery and start logging the motor group at 100 Hz (or 500 Hz to microSD, if available).
+3. Set `motorPowerSet.m1` to 30000, then set `motorPowerSet.enable` to 2. In this mode all four motors get the m1 command, and the drone does not need to be armed. Wait 2 s until the speed settles.
+4. **Steps around hover:** the script switches the command to 42000 for 0.6 s and back to 30000 for 0.6 s, for 20 cycles. The hover command (about 35000) is between the two values. Each wait is about ten time constants, so the speed settles before the next step.
+5. Stop the motors by setting `motorPowerSet.enable` to 0, and stop the logging.
+6. Rest 60 s, change the battery and repeat. The 2 series give 80 steps per motor, half rising and half falling.
+7. *Optional, as in Förster[^1]:* sinusoidal commands around hover at 10 or more frequencies from about 0.5 Hz to 20 Hz. The gain and phase lag at each frequency (a Bode plot) check that the motor really is first order, and separate a pure delay from the motor lag.
+
+**Raw data to record.**
+
+| CSV column | Unit | Source |
+| --- | --- | --- |
+| series | - | script |
+| t | ms | timestamp, the drone's clock |
+| pwm1 … pwm4 | 0 to 65535 | `motor.m1` … `m4` |
+| n1 … n4 | RPM | `motor.m1_rpm` … `m4_rpm` |
+| vbat | mV | `pm.vbatMV` |
+
+**Data processing.**
+
+*Step 1: splitting into steps.* Reject samples with the value 65535 and convert the speeds to rad/s. Find every change in the logged PWM, and cut a window from 0.1 s before it to 0.5 s after it. Each window is one step.
+
+*Step 2: fitting.* After a step at time $t_0$ the speed moves from $\Omega_0$ to the final value $\Omega_{ss}$:
+
+$$\Omega(t) = \Omega_{ss} + (\Omega_0 - \Omega_{ss})\,e^{-(t - t_0)/\tau_m}$$
+
+Fit $\Omega_0$, $\Omega_{ss}$, $t_0$ and $\tau_m$ to each step of each motor by nonlinear least squares. Fitting $t_0$ too absorbs the sampling delay.
+
+![Response to a rising step](images/fig07_motor_step.png)
+
+**Figure 7.** Response to a rising step (illustration). Dots: samples at 100 Hz. Line: the fit. After one time constant, 63 % of the change is complete.
+
+*Step 3: averaging.* Report the mean and standard deviation of $\tau_m$ over all steps, and separately for rising ($\tau_{m,up}$) and falling ($\tau_{m,down}$) steps.
+
+**Checks.**
+- A difference of about 10 % between $\tau_{m,up}$ and $\tau_{m,down}$ is normal, and a single value is enough. If it is much larger, check the battery and the fit, and keep both values in the model.
+- Determine the moment of the step from the **logged** PWM, never from when the computer sent the command (the radio delay varies).
+- Compare with Gräfe et al.[^2] (50 ms) and Crazyflow[^3] (65 ms).
+
+**Risks.** At 100 Hz there are only about 5 samples per $\tau_m$. This is why the microSD at 500 Hz is preferred. Without it, the many repeated steps (80 per motor) make up for the low rate.
+
+---
+
+## E6. Yaw torque coefficient and rotor inertia
+
+**Goal.** The yaw torque coefficient $k_M$ and the rotor inertia $J_m$.
+
+**Background.** M1 and M3 spin one way, M2 and M4 the other, so in hover their reaction torques cancel. To yaw, the controller speeds up one pair and slows down the other. The resulting torque is only about 1 mN·m, too small for our scale on the bench, but it can be calculated from the angular acceleration in a short hover flight. The yaw torque has two sources: the air drag on the propellers ($k_M\Omega^2$) and the acceleration of the rotors themselves ($J_m\dot\Omega$).
+
+![Motor spin directions at the start of a left turn](images/fig08_yaw_turn.png)
+
+**Figure 8.** Top view at the start of a left turn (positive). Thick red arrows: the pair that speeds up (M2, M4). Thin blue arrows: the pair that slows down (M1, M3).
+
+**Equipment.** Flow deck for holding position (fitted also in E1 and E3, because it changes the mass and inertia). Free area of about 2 × 2 m, three charged batteries. Computer with Crazyswarm2[^8], logging the motor group and the motion group. Optional: the tracking cameras, only if the Flow deck does not hold position well.
+
+**Setup and procedure.**
+1. Verify that `motorPowerSet.enable` is 0 (the flight controller controls the motors) and that `stabilizer.controller` is 1 (PID). Without cameras, run Crazyswarm2 with `mocap:=False`.
+2. Start logging both groups at 100 Hz, arm, and take off to 1 m in 2 s.
+3. Hover 3 s until the drone settles.
+4. **Yaw turns:** turn 60° left in 1 s, wait 0.5 s, return in 1 s, wait 0.5 s, for **6 cycles**. Each turn is one `goTo` command with `relative=True`, no change of position, angle in radians (60° = 1.047).
+5. Land, disarm and stop logging. Do **3 flights**, each with a charged battery, after one trial flight with 30° turns.
+6. Land immediately if the drone drifts more than 30 cm or the battery falls below 3.5 V.
+
+![Expected recording](images/fig09_yaw_expected.png)
+
+**Figure 9.** Expected recording (simulation, two cycles). Top: yaw angle. Bottom: mean speed of each pair. In a left turn M2 and M4 speed up first, then M1 and M3 speed up to stop the turn.
+
+**Raw data to record.**
+
+| CSV column | Unit | Source |
+| --- | --- | --- |
+| flight | - | script |
+| t | ms | timestamp, the drone's clock |
+| n1 … n4 | RPM | `motor.m1_rpm` … `m4_rpm` |
+| wz | deg/s | `gyro.z` |
+| vbat | mV | `pm.vbatMV` |
+
+**Data processing.**
+
+*Step 1: signals.* Convert the motor speeds and `gyro.z` to rad/s. Interpolate both groups to a common 10 ms time base (they are not sampled at the same moments). Pass everything through the same 15 Hz low-pass filter without phase shift, then differentiate.
+
+*Step 2: pair differences.* For each sample in the turning part:
+
+$$S = -\Omega_1^2 + \Omega_2^2 - \Omega_3^2 + \Omega_4^2, \qquad D = -\dot\Omega_1 + \dot\Omega_2 - \dot\Omega_3 + \dot\Omega_4$$
+
+*Step 3: regression.* With $I_{zz}$ from E3, a linear regression gives $k_M$, $J_m$ and a constant offset $b$:
+
+$$I_{zz}\,\dot\omega_z = k_M\,S + J_m\,D + b$$
+
+Fit each flight separately. Report the mean of the three flights and the spread.
+
+**Checks.**
+- Expected $k_M$ in the range $0.8$ to $2.4\times 10^{-10}$ N·m·s²/rad², and $J_m \approx 5\times 10^{-8}$ kg·m² (section 2.4).
+- Plot both sides of the regression equation against time. A shift between the curves means the two log groups are not synchronised.
+- A negative $k_M$ means a wrong motor order or a wrong sign in $S$.
+- The three flights should agree within 10 %.
+- Ratio check with E4: $k_M/k_F$ is the torque-to-thrust ratio, about 0.006 m for the brushed Crazyflie (Förster[^1]). The CFB value should be of the same order.
+
+**Risks.** An error in $I_{zz}$ goes directly into $k_M$ (5 % in $I_{zz}$ gives 5 % in $k_M$). So E3 must be done first.
+
+**Bench option (if flying is not possible).** Mount the drone on a low-friction vertical pivot (a small ball bearing or a lazy-Susan bearing). Either attach a rigid rod of known length $r$ whose end rests on the scale, so $\tau_z = F_{scale}\,r$ while one diagonal pair spins, or leave the rod off and use the onboard gyro: $\tau_z = (I_{zz} + I_{pivot})\,\dot\omega_z$. The torque is tiny, so use a long rod (about 20 cm) and expect a noisy result.
+
+---
+
+## E7. Aerodynamic drag
+
+**Goal.** Drag coefficients $K_{D_\perp}$ (horizontal) and $K_{D_\parallel}$ (vertical) of the simple model in section 2.3.
+
+**Background.** Förster[^1] (chapter 4) tried to fit drag from flight data with Vicon, but rejected it because the brushed Crazyflie was too small to carry enough markers. Instead it blew air on the drone mounted on the load cell, with a fan, a tube, a funnel and a honeycomb to make the flow even, at 3 angles and 5 wind speeds, for 7 motor commands (112 runs). None of the CFB parameter sets in section 2.4 model aerodynamic drag. At the low speeds we fly, drag is small, so until it is measured we can start from Förster's values and treat it as model uncertainty.
+
+**Option A, bench, as in Förster[^1]:** wind generator + force sensor + anemometer. Needs a load cell, which we do not have.
+
+**Option B, arena (proposed):** the CFB is heavier and can carry a marker deck, so the flight-based method that Förster[^1] could not use may work now. Fly straight passes at constant speeds (for example 0.5, 1.0, 1.5 m/s) in x, y and z. From mocap (position, attitude) and the onboard log (measured rotor speeds → thrust via $k_F$ from E4), compute $\mathbf f_a$ from section 2.3 and fit $K_{D_\perp}$ and $K_{D_\parallel}$ by least squares.
 
 **Equipment.** A: fan, tube, honeycomb, anemometer, load cell. B: arena, mocap, marker deck, flight scripts.
 
-**Procedure (B).**
+**Setup and procedure (B).**
 1. Rehearse the flight script in simulation first.
-2. Fly each speed and direction 3 times. Log mocap and onboard data.
+2. Fly each speed and direction 3 times. Log mocap and the onboard motor and motion groups.
 
-**Data processing.** Numerically differentiate the mocap position (with filtering), use the E2 thrust map, solve least squares for $K_{D_{\perp}}\,$ and $K_{D_{\parallel}}\,$.
+**Data processing.** Numerically differentiate the mocap position (with filtering), use the E4 thrust coefficient, solve least squares for $K_{D_\perp}$ and $K_{D_\parallel}$.
 
-**Verification.** Predict the tilt angle needed to hold a constant horizontal speed and compare with the measured tilt.
+**Checks.** Predict the tilt angle needed to hold a constant horizontal speed and compare with the measured tilt.
 
-**Risks.** Option B uses arena time, which is limited. Noise from differentiating position. Option A needs building a wind generator.
+**Risks.** Option B uses arena time, which is limited. Noise from differentiating position. Option A needs a load cell and a wind generator.
 
 ---
 
-## E5. Validation flights (flight day)
+## E8. Validation flights (flight day)
 
 **Goal.** Check that the identified model predicts real flight. No new parameters.
 
-**Procedure.** In every flight, log the motor commands and the rotor speeds (needed as inputs to the rigid-body model, see section 2).
-1. Hover 30 s: compare the hover command with E2 and the mass from E0.
+**Setup and procedure.** In every flight, log the motor commands and the rotor speeds (needed as inputs to the rigid-body model, see section 2).
+1. Hover 30 s: compare the hover rotor speed with E4 ($4k_F\Omega^2 = mg$) and the mass from E1.
 2. Position steps of 0.5 m in x and z: compare with the simulation step response.
-3. Yaw step (as in Gräfe et al.[^2]): checks Izz and the yaw torque map together.
-4. Optional, as in Gräfe et al.[^2]: short roll and pitch maneuvers to cross-check Ixx and Iyy.
+3. Yaw step: checks $I_{zz}$ and $k_M$ together (as in E6 and Gräfe et al.[^2]).
+4. Optional, as in Gräfe et al.[^2]: short roll and pitch maneuvers to cross-check $I_{xx}$ and $I_{yy}$.
 
 **Data processing.** Run the same commands in the simulation with the identified parameters. Report the error between simulated and measured trajectories. This is the "sim vs. reality" gap the project is about.
 
@@ -333,55 +609,74 @@ A phone slow-motion video is not fast enough: at about 450 revolutions per secon
 
 ---
 
-## E6. Sensor noise (optional, for the estimation team)
+## E9. Sensor noise (optional, for the estimation team)
 
 **Goal.** IMU noise and bias, to give the EKF realistic Q and R values.
 
-**Procedure.** Drone at rest on a table, motors off: log gyro and accelerometer at the highest rate for 10 minutes. Repeat with motors spinning at hover command on the bench (vibration noise).
+**Setup and procedure.** Drone at rest on a table, motors off: log `gyro` and `acc` at the highest rate for 10 minutes. Repeat on the E4 rig with the motors at hover command (vibration noise).
 
 **Data processing.** Standard deviation, mean (bias), and if time allows an Allan variance plot.
 
 ---
 
-## 4. Equipment list
+## 5. Equipment list
 
 | Item | For | Do we have it? |
 | --- | --- | --- |
-| Precision scale (0.01 g, 200 to 500 g capacity) | E0, E2 options B and C | ? |
-| Caliper | E0, E1 | ? |
-| Thread, top bar, holder for side orientations | E1 | to build |
-| Test body with known inertia | E1 verification | to build |
-| Phone with slow motion, or mocap | E1 | ? |
-| 6-axis load cell, or thrust stand | E2 A, E3, E4 A | **no**, can we borrow one? |
-| Tall light stand for the drone | E2 C1 | to build (tube or 3D print) |
-| Low-friction pivot (small bearing) and a rigid rod of known length | E2 C2 | to build |
-| Load cell kit (1 kg cell, HX711, Arduino) | E2, maybe E3 | optional, cheap to buy |
-| Phone (microphone, for rotor speed from sound) | E2, E3 | yes, to test |
-| Optical tachometer / IR sensor deck / ESC telemetry | E2, E3 | ? |
-| Lab power supply or several batteries | E2 | ? |
-| Fan, tube, honeycomb, anemometer | E4 A | to build |
-| Mocap arena and marker deck | E4 B, E5 | flight day |
+| Precision scale (0.01 g resolution, at least 500 g capacity) | E1, E4, E5 | ? |
+| Calipers (0.02 mm, at least 150 mm) | E1, E2, E3 | ? |
+| Rigid block at scale height, spirit level | E1 | to prepare |
+| Bar with two notches, stand, braided fishing line | E3 | to build |
+| Steel reference rod (6 mm × 120 mm) | E3 | to find |
+| 3D-printed 250 mm post on a heavy base | E4, E5 | to print |
+| Four charged batteries, LiPo charging bag | E4, E5, E6 | ? |
+| Crazyradio and laptop with cflib and Crazyswarm2 | E3 to E9 | ? |
+| Firmware 2026.08 or later | E4, E5, E6 | to install |
+| Flow deck | E6 (and E1, E3 for the configuration) | ? |
+| Optical tachometer and reflective tape | calibration (section 3.4) | ? (phone audio as fallback) |
+| Multimeter | calibration | ? |
+| microSD deck | E5 (500 Hz logging) | optional |
+| Thermometer and barometer (or a phone) | E4 | yes |
+| Safety glasses, pull cord for the battery | all motor runs | to prepare |
+| Load cell | E7 option A | **no**, can we borrow one? |
+| Mocap arena and marker deck | E7 option B, E8 | flight day |
 
-## 5. Open questions
+## 6. Open questions
 
-1. What exact command do the CFB brushless ESCs receive, and can the firmware log rotor speed (ESC telemetry)? This is now critical: with the two-subsystem model, the rotor speeds are the inputs of the rigid body, so we need them in flight (E4 option B, E5).
-2. Which equipment is available in the lab? We know there is no load cell. Is there a precision scale or a tachometer, and can we borrow a load cell from another lab?
-3. Can we reuse Gräfe et al.'s[^2] values and only verify them, or should we measure everything ourselves?
-4. Which flight configuration (guards, marker deck, battery) will be used on the flight day?
-5. Bench time: when and where can we run E0 to E3?
+1. Can we confirm on our drone that firmware 2026.08 logs `motor.m1_rpm` with bidirectional DShot, and that `motorPowerSet.enable` behaves as described (including how to stop it)? Test without propellers first.
+2. Which equipment is available in the lab? We know there is no load cell. Is there a precision scale, a tachometer, a microSD deck and a Flow deck?
+3. Can we reuse the published values and only verify them, or should we measure everything ourselves?
+4. Which flight configuration (guards, decks, markers, battery) will be used on the flight day?
+5. Lab time: when and where can we run E1 to E6 (two to three days)?
 
-## 6. Proposed order
+## 7. Proposed order
 
-1. E0 (one session). Fix the configuration.
-2. E2 and E3 together on the same stand.
-3. E1 (needs E0's center of mass).
-4. Update the simulation with the new values and rehearse E5 (and E4 B) in simulation.
-5. Flight day: E5, then E4 B if time allows.
+1. Lab preparation (section 3): firmware, logging script, safety test without propellers, calibration. Fix the configuration.
+2. E1 and E2 (one session).
+3. E3 (needs $x_{CoG}$ from E1 and the distances from E2).
+4. E4 and E5 together on the same rig.
+5. E6 (needs $I_{zz}$ from E3) and E9.
+6. Update the simulation with the new values and rehearse E8 (and E7 option B) in simulation.
+7. Flight day: E8, then E7 option B if time allows.
 
 ---
 
 ## References
 
-[^1]: J. Förster, *System Identification of the Crazyflie 2.0 Nano Quadrocopter*, B.Sc. thesis, ETH Zurich, 2015.
+[^1]: J. Förster, *System Identification of the Crazyflie 2.0 Nano Quadrocopter*, B.Sc. thesis, ETH Zurich, 2015. [hdl.handle.net/20.500.11850/214143](https://hdl.handle.net/20.500.11850/214143)
 
 [^2]: A. Gräfe, C. Scherer, W. Hönig, S. Trimpe, *How to Model Your Crazyflie Brushless*, ICRA 2026, [arXiv:2603.05944](https://arxiv.org/abs/2603.05944).
+
+[^3]: Crazyflow / drone-models, University of Toronto, parameter set cf21B_500. [github.com/utiasDSL/drone-models](https://github.com/utiasDSL/drone-models)
+
+[^4]: R. Busetto et al., *Nonlinear System Identification Nano-drone Benchmark*, 2025. [arXiv:2512.14450](https://arxiv.org/abs/2512.14450)
+
+[^5]: Bitcraze, crazyflie-firmware source code, master branch of 16 December 2026, including tools/system_id. [github.com/bitcraze/crazyflie-firmware](https://github.com/bitcraze/crazyflie-firmware)
+
+[^6]: Bitcraze, article on bidirectional DShot and RPM telemetry, 22 June 2026. [bitcraze.io/?p=14862](https://www.bitcraze.io/?p=14862)
+
+[^7]: Bitcraze, Crazyflie 2.1 Brushless product page and datasheet. [bitcraze.io/products/crazyflie-2-1-brushless](https://www.bitcraze.io/products/crazyflie-2-1-brushless/)
+
+[^8]: Crazyswarm2, version of 11 December 2026. [github.com/IMRCLab/crazyswarm2](https://github.com/IMRCLab/crazyswarm2)
+
+[^9]: M. Jardin, E. Mueller, *Optimized Measurements of Unmanned-Air-Vehicle Mass Moment of Inertia with a Bifilar Pendulum*, Journal of Aircraft 46(3), 2009, 763-775.
