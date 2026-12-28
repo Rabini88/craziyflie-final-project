@@ -51,7 +51,7 @@ def main(argv=None):
 
     base = sl.run_base("E4", args.config, args.sweep)
     link = sl.Link()
-    rec = sl.Recorder(link, ["motors"])
+    rec = sl.Recorder(link, ["motors", "imu"])  # imu: vibration noise for estimation
     results, level, status, r0_end = [], 0, "stopped", None
     try:
         for index, group in enumerate(groups):

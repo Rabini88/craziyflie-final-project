@@ -24,7 +24,7 @@ def main(argv=None):
     rest = log["label"] == "rest"
     t = log["t_ms"][rest] / 1000
     grid = np.arange(t[0], t[-1], 0.01)
-    c.check(t[-1] - t[0] > 540, f"{(t[-1] - t[0]) / 60:.1f} min recorded (the protocol asks for 10)")
+    c.check(t[-1] - t[0] > 1740, f"{(t[-1] - t[0]) / 60:.1f} min recorded (the protocol asks for 30)")
     figure, axes = c.plt.subplots(1, 2, figsize=(9, 3.8))
     for ax, sensor, columns, factor, unit in (
             (axes[0], "gyro", "gyro_{}_deg_s", np.pi / 180, "rad/s"),

@@ -4,6 +4,21 @@
 
 **Goal:** define the model of the Crazyflie Brushless (CFB) that all our simulators use, list every parameter in it that we do not know yet, and give a step-by-step protocol for measuring each one.
 
+> [!IMPORTANT]
+> **Proposed additions from the estimation team (draft, 28.12.2026, Adam).** Not agreed yet. The estimation filter needs a few more things recorded during these experiments, and one new short experiment for the Flow deck, which we now fly with. Most items only add logging and change nothing about how an experiment is run. Two do change a run: E8 gets one extra flight (`--test estimation`) and E9 runs 30 minutes instead of 10. The script changes are in a separate patch against `sysid-scripts-nadav`. Changes:
+> 1. Section 3.3: more things to log (flow, surface quality and height readings, a separate mocap recording, the PC receive time of each packet, and in E11 the mocap pose the drone receives).
+> 2. E2: also measure where the Flow deck sensor sits.
+> 3. E4 and E5: also log the IMU (vibration noise with the motors spinning).
+> 4. E6: also log the flow and height readings.
+> 5. E7 and E8: also record mocap and the Flow deck readings, as ground truth for tuning the filter and checking the flow model.
+> 6. E9: 30 minutes instead of 10, to see the bias drift. The motors-on part now comes from the E4 and E5 IMU logs.
+> 7. New **E10, Flow deck sensors**: part A on the bench without mocap (about 20 min), part B on the flight day with mocap (about 10 min).
+> 8. New **E11, Mocap noise and latency**: on the flight day, motors off, about 10 min.
+> 9. We have no microSD deck, so everything is logged over the radio. Section 3.3 has a radio budget.
+> 10. The drone's own estimate (`att` and `posvel`, already logged for the safety checks) is kept as the benchmark for our filter, in the same flight as the IMU, flow and mocap. One flight per run should carry everything (section 3.3).
+>
+> Why each item is needed is explained in `estimation/DATA_NEEDS.md`.
+
 > [!NOTE]
 > **Merged protocol (22.12.2026).** This document combines our first draft with the team's second protocol draft (*CFB System Identification Protocol*). From the second draft we took the firmware details for logging and commanding the motors, the scale-based rigs that need no load cell, the lab preparation, safety and uncertainty rules, and the detailed procedures and data analysis of Experiments 1 to 6, with its figures. From our first draft we kept the system definition, the comparison with the literature, the low-budget alternatives, and the experiments on drag, validation flights and sensor noise. The experiments were renumbered (see the table below).
 >
@@ -50,7 +65,7 @@ In total we need to identify 13 parameters, divided into three groups. Some of t
 
 The most important for the controller are $m$, the inertia, the thrust coefficient and the motor time constant $\tau_m$. In our ODE simulation, raising $\tau_m$ from 50 ms to 80 ms already made the attitude loop unstable with the current gains.
 
-E8 and E9 do not add new parameters: E8 checks the whole model in flight, and E9 measures sensor noise for the estimation team.
+E8 to E11 do not add new model parameters: E8 checks the whole model in flight, and E9, E10 and E11 measure sensor noise for the estimation team.
 
 | # | Experiment | Parameters | Where | Main equipment | Lab time | Priority |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -62,7 +77,9 @@ E8 and E9 do not add new parameters: E8 checks the whole model in flight, and E9
 | E6 | Yaw torque and rotor inertia | $k_M$, $J_m$ | Short hover flights (or bench option) | Flow deck, 2 × 2 m free area | 1 h | Medium |
 | E7 | Aerodynamic drag | $K_{D_\perp}$, $K_{D_\parallel}$ | Arena (or bench with wind) | Mocap, or fan and load cell | flight day | Medium |
 | E8 | Validation flights | none new: checks the full model | Arena (flight day) | Mocap | flight day | High |
-| E9 | Sensor noise (for the estimation team) | IMU noise and bias | Lab bench | The drone itself | 30 min | Low (optional) |
+| E9 | Sensor noise (for the estimation team) | IMU noise, bias and bias drift | Lab bench | The drone itself | 40 min (30 min recording) | Medium (needed by estimation) |
+| E10 | Flow deck sensors (for the estimation team) | Flow and height sensor noise, bias, rate, dropouts, scale; deck position | A: lab bench. B: arena | Ruler, tape measure, boxes or a stand. B: mocap | A: 20 min. B: 10 min | Medium (needed by estimation) |
+| E11 | Mocap noise and latency (for the estimation team) | Mocap noise, rate, dropouts, latency | Arena | Mocap, a table | 10 min | Medium (needed by estimation) |
 
 About 1.5 h of preparation (section 3) should be added. In total about 9 hours of lab time are needed for E1 to E6, plus time to print the rigs. Plan two to three lab days.
 
@@ -207,8 +224,18 @@ All experiments are done on the drone in the configuration expected in flight: b
 - Install firmware version 2026.08 or later. Earlier versions (2026.04 was checked) do not log the motor speed[^6].
 - Keep the default setting that enables **bidirectional DShot**. With it, each ESC reports its motor speed back to the flight controller, so **the drone measures its own rotor speeds**. This answers the main open question of our first draft, and is what makes the two-subsystem model of section 2 practical.
 - Write a short script with the cflib library that sets the motor commands and records the variables of Table 1 to a CSV file every 10 ms. The variables are recorded in two groups: the motor group (PWM, motor speeds, battery voltage) and the motion group (gyroscope).
-- In E5 it is preferable to log to a microSD card at 500 Hz, if available. Otherwise the radio link is enough.
+- In E5 it is preferable to log to a microSD card at 500 Hz, if available. Otherwise the radio link is enough. **We have no microSD deck (28.12.2026), so all logging below is over the radio.**
 - All timestamps come from **the drone's clock**, not the computer's. This avoids the radio-delay problem that Förster[^1] could not remove (about 57 ms round trip, the same order as the motor time constant).
+- **Additions for the estimation team (proposed):**
+  1. **Flow group** (`motion.deltaX`, `motion.deltaY`, `motion.squal`, `motion.outlierCount`, `range.zrange`) in every run with the Flow deck fitted: E6, E7, E8, E10. `motion.squal` is the sensor's surface quality, which the flow noise depends on. In the arena it is logged together with mocap, which is the only way to get the flow noise and scale against a true velocity.
+  2. **Received pose group** (`locSrv.x`, `y`, `z` and `locSrv.qx`, `qy`, `qz`, `qw`, two topics because of the 26-byte limit) in E11 only, where the motors are off and the link is quiet. Comparing it with the gyro on the drone's clock gives the mocap latency. In flights it is left out to save bandwidth: the PC's mocap recording shows what was sent.
+  3. **Mocap recording** on the PC, separate from the drone, in every run with mocap: in a third terminal, `ros2 bag record /poses` (or the mocap system's own recording). This is the ground truth. The onboard estimate cannot be its own truth.
+  4. **PC receive time** next to the drone's timestamp, for every packet. The filter will later run on a PC, so we need the delay and loss of the radio link as the PC sees it.
+  5. **Onboard estimate as the benchmark** in every flight. The drone's own EKF output is the benchmark for our filter, so it is logged at the full 100 Hz in the same flight as the IMU, flow and mocap it was computed from. The flight scripts already log it: `att` (`stateEstimate.qx` … `qw`) and `posvel` (`stateEstimate.x` … `vz`), which they also need for their safety checks (box, tilt). Nothing new is added for it. Two extras are left for later, only if the radio has room: the compressed group `stateEstimateZ` (one topic instead of two, not yet tried through Crazyswarm2) and the filter's own variances (`kalman.varX`, `varY`, `varZ`, `varD0` … `varD2`).
+- **Radio budget and how many flights.** Every log topic at 100 Hz is 100 packets per second from the drone, and in the arena the mocap poses go up the same link. Plan per run: bench runs 2 topics (motors, IMU); flights 5 topics (motors, IMU, `att`, `posvel`, flow), in the arena plus mocap going up; E10 3 topics (motors, IMU, flow); E11 4 topics (motors, IMU and the two received pose topics, motors off). Five topics is the most of any run, so **one flight per run should carry everything**, including the benchmark. No published packet-rate limit was found, so this is confirmed on the first lab day: run `s0_check.py --flight` with the full arena yaml file, then one short hover, and read the lost-sample percentage the scripts print for each topic.
+  - **The rule for any split.** The IMU, flow, mocap recording and onboard estimate must come from the **same flight**, because the benchmark compares our filter with the drone's filter on the same data. These four are never split across flights.
+  - **If more than about 2 % is lost**, in this order: (1) slow `motors` to 50 Hz (in flight it is needed for the battery check and the model-based predict, which does not need 100 Hz); (2) slow `att` and `posvel` to 50 Hz, which keeps the benchmark but coarser. Keep `imu` and `flow` at 100 Hz, because the estimation replay needs them. Note every change in the run's `.json` file.
+  - **When a second flight is needed.** Only for the later extras (the variances), as a repeat of the same manoeuvre with one more battery. They show the filter's confidence and are not compared sample by sample, so a repeat flight is acceptable for them, not for the four signals above.
 
 **Table 1.** Firmware parameters and log variables.
 
@@ -220,7 +247,11 @@ All experiments are done on the drone in the configuration expected in flight: b
 | `motor.m1_rpm` … `m4_rpm` | Motor speed in RPM. The value 65535 marks an invalid sample | E4, E5, E6 |
 | `pm.vbatMV` | Battery voltage in mV | E4, E5, E6 |
 | `gyro.x`, `gyro.y`, `gyro.z` | Angular rate about the three axes in deg/s | E3, E6, E9 |
-| `acc.x`, `acc.y`, `acc.z` | Accelerometer in units of g | E9 (optional elsewhere) |
+| `acc.x`, `acc.y`, `acc.z` | Accelerometer in units of g | E4, E5, E9 (and every flight) |
+| `motion.deltaX`, `motion.deltaY` | Flow deck: optical flow, pixels counted since the last reading | E6, E7, E8, E10 |
+| `motion.squal`, `motion.outlierCount` | Flow deck: surface quality (how much texture the sensor sees), and the count of rejected flow readings | E6, E7, E8, E10 |
+| `range.zrange` | Flow deck: height from the laser sensor, mm | E6, E7, E8, E10 |
+| `locSrv.x`, `y`, `z`, `qx`, `qy`, `qz`, `qw` | Mocap pose as received by the drone | E11 |
 
 ### 3.4 Calibration before the first run
 
@@ -300,6 +331,7 @@ A positive $x_{CoG}$ means the nose is heavier, a positive $y_{CoG}$ means the l
 3. Measure the sides the same way: front-to-rear $s_x$ (two pairs) and right-to-left $s_y$ (two pairs).
 4. Measure the tip-to-tip diameter of the four propellers. $R_p$ is half the diameter.
 5. Repeat each measurement 3 times, preferably by two different people.
+6. *Added for estimation:* with the Flow deck fitted, measure where the flow sensor's lens sits relative to the geometric centre: $x_{flow}$ forward, $y_{flow}$ left, $z_{flow}$ up (negative, below the centre). 3 repeats. Later corrected for the CoG offset from E1 and E3.
 
 ![Measured and calculated distances in the top view|877](images/fig03_geometry_distances.png)
 
@@ -309,7 +341,7 @@ A positive $x_{CoG}$ means the nose is heavier, a positive $y_{CoG}$ means the l
 
 **Figure 4.** The calipers measure $W$ between the outer edges. Subtracting one shaft diameter $D_s$ gives the distance between the centers.
 
-**Raw data to record.** Two diagonals, four sides and four propeller diameters, three repeats each (in mm).
+**Raw data to record.** Two diagonals, four sides and four propeller diameters, and the Flow deck position $x_{flow}$, $y_{flow}$, $z_{flow}$, three repeats each (in mm).
 
 **Data processing.**
 
@@ -433,6 +465,7 @@ Only thrust is needed here. Roll and pitch torques are not a separate motor prop
 | pwm1 … pwm4 | 0 to 65535 | `motor.m1` … `m4` |
 | n1 … n4 | RPM | `motor.m1_rpm` … `m4_rpm` |
 | vbat | mV | `pm.vbatMV` |
+| gyro_x … gyro_z, acc_x … acc_z | deg/s, g | `gyro.*`, `acc.*` (added for estimation: vibration noise with the motors spinning) |
 | temp, pressure | °C, hPa | once a day |
 
 **Data processing.**
@@ -486,6 +519,7 @@ $$S_j = \sum_{i=1}^{4}\Omega_{i,j}^2, \qquad k_F = \frac{\sum_j S_j\,F_{tot,j}}{
 | pwm1 … pwm4 | 0 to 65535 | `motor.m1` … `m4` |
 | n1 … n4 | RPM | `motor.m1_rpm` … `m4_rpm` |
 | vbat | mV | `pm.vbatMV` |
+| gyro_x … gyro_z, acc_x … acc_z | deg/s, g | `gyro.*`, `acc.*` (added for estimation: vibration noise with the motors spinning) |
 
 **Data processing.**
 
@@ -545,6 +579,7 @@ Fit $\Omega_0$, $\Omega_{ss}$, $t_0$ and $\tau_m$ to each step of each motor by 
 | n1 … n4 | RPM | `motor.m1_rpm` … `m4_rpm` |
 | wz | deg/s | `gyro.z` |
 | vbat | mV | `pm.vbatMV` |
+| flow_x, flow_y, squal, outliers, zrange | pixels, -, -, mm | `motion.deltaX`, `motion.deltaY`, `motion.squal`, `motion.outlierCount`, `range.zrange` (added for estimation: Flow deck rate and dropouts in flight) |
 
 **Data processing.**
 
@@ -587,7 +622,7 @@ Fit each flight separately. Report the mean of the three flights and the spread.
 
 **Setup and procedure (B).**
 1. Rehearse the flight script in simulation first.
-2. Fly each speed and direction 3 times. Log mocap and the onboard motor and motion groups.
+2. Fly each speed and direction 3 times. Log mocap and the onboard motor and motion groups. Also log the flow group, and record mocap on the PC (section 3.3).
 
 **Data processing.** Numerically differentiate the mocap position (with filtering), use the E4 thrust coefficient, solve least squares for $K_{D_\perp}$ and $K_{D_\parallel}$.
 
@@ -601,7 +636,7 @@ Fit each flight separately. Report the mean of the three flights and the spread.
 
 **Goal.** Check that the identified model predicts real flight. No new parameters.
 
-**Setup and procedure.** In every flight, log the motor commands and the rotor speeds (needed as inputs to the rigid-body model, see section 2).
+**Setup and procedure.** In every flight, log the motor commands and the rotor speeds (needed as inputs to the rigid-body model, see section 2). Also log the IMU and the flow group, and record mocap on the PC (section 3.3): the estimation team replays these flights through its filter against the mocap truth to tune its process noise (Q). Fly at least two sets of these flights, one to tune and one to check. For the estimation team, add one more flight, `e8_validation.py --test estimation`, flown twice: hover 60 s at 1.0 m, smooth steps of 0.5 m in x, 0.3 m in y (the safety box is ±0.5 m in y) and 0.5 m in z, each out and back, a slow 90° yaw turn over 6 s and back, then slow straight passes of 0.6 m at about 0.2 m/s at 1.0 m and at 0.5 m height (about 2.5 min per flight). Fly with the Flow deck fitted, as in the rest of the configuration.
 1. Hover 30 s: compare the hover rotor speed with E4 ($4k_F\Omega^2 = mg$) and the mass from E1.
 2. Position steps of 0.5 m in x and z: compare with the simulation step response.
 3. Yaw step: checks $I_{zz}$ and $k_M$ together (as in E6 and Gräfe et al.[^2]).
@@ -613,13 +648,79 @@ Fit each flight separately. Report the mean of the three flights and the spread.
 
 ---
 
-## E9. Sensor noise (optional, for the estimation team)
+## E9. Sensor noise (for the estimation team)
 
 **Goal.** IMU noise and bias, to give the EKF realistic Q and R values.
 
-**Setup and procedure.** Drone at rest on a table, motors off: log `gyro` and `acc` at the highest rate for 10 minutes. Repeat on the E4 rig with the motors at hover command (vibration noise).
+**Setup and procedure.** Drone at rest on a table, motors off, in the flight configuration: log `gyro` and `acc` at the highest rate for **30 minutes** (proposed, was 10). The longer run shows how much the IMU bias drifts, which 10 minutes cannot. Use a fully charged battery and note the room temperature at the start and end. Keep the drone still for the first 2 s after power-up, for the firmware's gyro calibration. The noise with the motors spinning comes from the IMU logged in E4 and E5 (levels around hover, PWM 30000 to 40000), so no extra motor run is needed.
 
 **Data processing.** Standard deviation, mean (bias), and if time allows an Allan variance plot.
+
+---
+
+## E10. Flow deck sensors (for the estimation team)
+
+**Goal.** Everything the estimation filter assumes about the Flow deck: height sensor noise (as a function of height), bias and rate; optical flow noise, rate and dropouts; flow scale. The deck position comes from E2.
+
+**Background.** The Flow deck has an optical flow camera that counts how many pixels the floor slides past, and a laser height sensor (ToF). The filter turns flow into velocity using the height, so errors in both matter. The firmware has a noise model for the height sensor and one fixed noise value for flow (`flowdeck.flowStdFixed`). This experiment checks them on our deck and floor.
+
+**Equipment.** Flow deck fitted (flight configuration). Tape measure. Boxes or a stand to hold the drone still and level at known heights. A spirit level. The floor surface we will fly over, with a plain area for the dropout check. Part B: the mocap arena.
+
+**Setup and procedure. Part A (bench, no mocap, about 20 min, motors off).**
+Script: `e10_flow_deck.py --config CFB-A --part A` with `crazyflies_flow.yaml`. Each step starts when Enter is pressed and runs for a fixed time.
+1. Start logging the flow group and the IMU group at 100 Hz.
+2. **Known heights:** hold the drone level and still, sensor facing down over the textured floor, at 0.3, 0.6, 1.0, 1.5 and 2.0 m (measured to the sensor with the tape measure), 30 s each. The script asks for each height in turn.
+3. **Plain floor:** at 0.5 m, slowly move the drone by hand from the textured floor onto the plainest floor area and back, 3 times. This shows when flow drops out.
+4. **Too low:** lower the drone slowly from 0.3 m to the floor once.
+
+**Setup and procedure. Part B (flight day, with mocap, about 10 min, motors off).**
+Script: `e10_flow_deck.py --config CFB-A --part B` with `crazyflies_arena.yaml`.
+1. Log the flow group (with `motion.squal`) and record mocap on the PC. The flow data from the E7 and E8 flights, logged the same way, adds the same comparison in real flight.
+2. **Known heights again:** 30 s each at 0.5 and 1.0 m, now with mocap height as the reference.
+3. **Steady moves:** at about 0.5 m and 1.0 m height, move the drone by hand along x, then along y, at a slow steady speed (about 0.3 to 0.5 m/s), 5 passes each, 8 s per pass. Keep it level.
+
+**Raw data to record.**
+
+| CSV column | Unit | Source |
+| --- | --- | --- |
+| t | ms | timestamp, the drone's clock |
+| label | - | script (for example `h0.30`, `x0.50_1`, `plain2`); the heights are in the run's `.json` |
+| flow_x, flow_y | pixels | `motion.deltaX`, `motion.deltaY` |
+| squal, outliers | - | `motion.squal`, `motion.outlierCount` |
+| zrange | mm | `range.zrange` |
+| gyro_x … gyro_z | deg/s | `gyro.*` (to remove rotation from the flow) |
+| x, y, z, qx … qw | m, - | mocap (part B) |
+
+**Data processing.**
+- Height sensor: at each known height, std of `zrange` (noise), mean minus true height (bias), readings per second (rate). Compare the std with the firmware's noise model to get a scale factor.
+- Flow: std of the pixel counts while still (noise, x and y separately), readings per second, gaps longer than two normal periods (dropouts), and where they start in steps 3 and 4. Relate the noise and the dropouts to `motion.squal`.
+- Flow scale (part B): predict the pixel counts from the mocap velocity and height with the firmware's camera model, and fit the slope of measured against predicted, x and y separately (1.0 = matches).
+
+**Checks.** Expected rates about 100 Hz for flow and 40 Hz for height. Height noise should grow with height. Flow scale within about 10 % of 1.0.
+
+**Risks.** A tilted drone changes both readings: keep it level. Hands or the stand in the sensor's view. Lighting changes over the plain floor.
+
+---
+
+## E11. Mocap noise and latency (for the estimation team, flight day)
+
+**Goal.** Mocap position and attitude noise, rate and dropouts, and the delay from the cameras to the drone (latency).
+
+**Background.** The filter needs to know how noisy and how late the mocap poses are. Noise is measured with the drone still. Latency is measured by comparing two views of the same sharp rotation on the drone's own clock: the gyro sees it at once, the received mocap pose sees it later.
+
+**Equipment.** The mocap arena, the drone in the flight configuration, a table.
+
+**Setup and procedure (about 10 min, motors off).** Use the server file `crazyflies_arena_still.yaml`, which logs the IMU and the received pose, and run `e9_imu_noise.py --config CFB-A --name E11 --minutes 6`, doing steps 1 and 2 during the 6 minutes. Record mocap on the PC (`ros2 bag record /poses`).
+1. Drone still on the table in the middle of the volume, 2 min. Then 2 min near an edge.
+2. Hold the drone by its frame (markers uncovered) and make 10 sharp yaw twists of about 45°, with a short pause after each. Then 10 sharp roll twists.
+
+**Raw data to record.** IMU (`gyro.*`, `acc.*`), received pose (`locSrv.*`), all at 100 Hz with the drone's time and the PC receive time. The mocap recording.
+
+**Data processing.**
+- Noise: std of position and of attitude angles, per axis and per spot. Rate and dropouts from the mocap recording and the received pose.
+- Latency: differentiate the received yaw to get a yaw rate. Find the time shift that best lines it up with `gyro.z` (cross-correlation, refined between samples with a parabola fit). Add the gyro filter's own delay (about 3 ms). Check with roll and `gyro.x`.
+
+**Checks.** Without a microSD deck both signals come at 100 Hz, so one sample is 10 ms. The cross-correlation over 20 sharp moves still resolves a few ms. Expect a total of about 10 to 30 ms.
 
 ---
 
@@ -636,19 +737,20 @@ Fit each flight separately. Report the mean of the three flights and the spread.
 | Four charged batteries, LiPo charging bag | E4, E5, E6 | ? |
 | Crazyradio and laptop with cflib and Crazyswarm2 | E3 to E9 | ? |
 | Firmware 2026.08 or later | E4, E5, E6 | to install |
-| Flow deck | E6 (and E1, E3 for the configuration) | ? |
+| Flow deck | E6, E10, flights (and E1, E3 for the configuration) | ? |
 | Optical tachometer and reflective tape | calibration (section 3.4) | ? (phone audio as fallback) |
 | Multimeter | calibration | ? |
-| microSD deck | E5 (500 Hz logging) | optional |
+| microSD deck | E5 (500 Hz logging) | **no** (28.12.2026): all logging over the radio |
 | Thermometer and barometer (or a phone) | E4 | yes |
 | Safety glasses, pull cord for the battery | all motor runs | to prepare |
 | Load cell | E7 option A | **no**, can we borrow one? |
-| Mocap arena and marker deck | E7 option B, E8 | flight day |
+| Tape measure, boxes or a stand for known heights | E10 | ? |
+| Mocap arena and marker deck | E7 option B, E8, E10 B | flight day |
 
 ## 6. Open questions
 
 1. Can we confirm on our drone that firmware 2026.08 logs `motor.m1_rpm` with bidirectional DShot, and that `motorPowerSet.enable` behaves as described (including how to stop it)? Test without propellers first.
-2. Which equipment is available in the lab? We know there is no load cell. Is there a precision scale, a tachometer, a microSD deck and a Flow deck?
+2. Which equipment is available in the lab? We know there is no load cell. Is there a precision scale and a tachometer? (No microSD deck. We fly with the Flow deck.)
 3. Can we reuse the published values and only verify them, or should we measure everything ourselves?
 4. Which flight configuration (guards, decks, markers, battery) will be used on the flight day?
 5. Lab time: when and where can we run E1 to E6 (two to three days)?
@@ -659,9 +761,9 @@ Fit each flight separately. Report the mean of the three flights and the spread.
 2. E1 and E2 (one session).
 3. E3 (needs $x_{CoG}$ from E1 and the distances from E2).
 4. E4 and E5 together on the same rig.
-5. E6 (needs $I_{zz}$ from E3) and E9.
+5. E6 (needs $I_{zz}$ from E3), E9 and E10 part A.
 6. Update the simulation with the new values and rehearse E8 (and E7 option B) in simulation.
-7. Flight day: E8, then E7 option B if time allows.
+7. Flight day: E11 and E10 part B (motors off, about 20 min) while the arena is set up, then E8, then E7 option B if time allows.
 
 ---
 

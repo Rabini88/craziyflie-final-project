@@ -201,6 +201,8 @@ class World:
     def publish(self):
         per = round(0.010 / self.dt)
         for topic, callbacks in self.subscribers.items():
+            if topic not in self._phase:            # flow, locpos, locquat: not simulated
+                continue
             if self.steps % per != round(self._phase[topic] * 1e-3 / self.dt) % per:
                 continue
             if self.rng.random() < 0.003:           # lost on the radio
@@ -213,6 +215,16 @@ class World:
         rpm = self.rotors.speed / RAD_S_PER_RPM
         rpm = np.where(rpm > 100, np.round(rpm + self.rng.normal(0, 20, 4)), 0)
         return [*np.round(self.pwm), *rpm, round(self.vbat * 1000 + self.rng.normal(0, 3))]
+
+    def flow_values(self, v_body, height, omega=(0.0, 0.0)):
+        """Flow deck (added for estimation): deltaX, deltaY [pixels per 10 ms], squal,
+        outlierCount, zrange [mm]. Rough firmware camera model (mm_flow.c), 2 px noise."""
+        k = 0.010 * 35 / 0.71674                        # dt * Npix / thetapix
+        z = max(height, 0.05)
+        dx = k * (v_body[0] / z - omega[1]) + self.rng.normal(0, 2.0)
+        dy = k * (v_body[1] / z + omega[0]) + self.rng.normal(0, 2.0)
+        zr = z * 1000 + self.rng.normal(0, 2.0 + 0.002 * z * 1000)
+        return [round(dx), round(dy), 120, 0, round(zr)]
 
     def log_imu(self):
         gyro = np.degrees(self.gyro + self.gyro_bias + self.rng.normal(0, 0.002, 3))
@@ -228,6 +240,36 @@ class TableWorld(World):
 
     def physics(self):
         pass
+
+
+class FlowHeldWorld(TableWorld):
+    """E10 (added for estimation): the drone is held by hand over the floor, motors off.
+    The label sets what the hand does: "h0.30" = still at 0.30 m, "x0.50_..." or
+    "y0.50_..." = moved slowly along x or y at 0.50 m, "plain..." = over a plain floor."""
+    SPEED = 0.3                                     # m/s, hand speed in the passes
+
+    def __init__(self, params, **kw):
+        super().__init__(params, **kw)
+        self._phase["flow"] = 9
+        self.height, self.v, self.plain = 0.3, np.zeros(3), False
+
+    def on_label(self, label):
+        super().on_label(label)
+        self.v, self.plain = np.zeros(3), label.startswith("plain")
+        if self.plain:
+            self.height, self.v[0] = 0.5, self.SPEED
+        elif label == "descent":
+            self.height = 0.15
+        if label[:1] in "hxy" and label[1:5].replace(".", "").isdigit():
+            self.height = float(label[1:5])
+            if label[0] in "xy":
+                self.v["xy".index(label[0])] = self.SPEED
+
+    def log_flow(self):
+        values = self.flow_values(self.v, self.height)
+        if self.plain:                              # little texture: low squal, rejected flow
+            values[0], values[1], values[2], values[3] = 0, 0, 15, 1
+        return values
 
 
 # --------------------------------------------------------------------------
@@ -454,6 +496,7 @@ class FlightWorld(World):
         self.e_int, self.r_int = np.zeros(3), np.zeros(3)
         self.pos, self.vel, self.R, self.gyro, self.quat = body_state(self.cid, self.body)
         self.J = np.array(params.inertia)
+        self._phase["flow"] = 9                     # the Flow deck is on in every flight
 
     def start_flight(self, height, duration):
         if not self.armed:
@@ -512,6 +555,10 @@ class FlightWorld(World):
     def log_att(self):
         q = np.array(self.quat) + self.rng.normal(0, 0.001, 4)
         return q / np.linalg.norm(q)
+
+    def log_flow(self):
+        height = max(self.pos[2] - self.GROUND_Z, 0.0) / max(self.R[2, 2], 0.5)
+        return self.flow_values(self.R.T @ self.vel, height, self.gyro[:2])
 
     def log_posvel(self):
         return [*(self.pos - [0, 0, self.GROUND_Z] + self.rng.normal(0, 0.001, 3)),

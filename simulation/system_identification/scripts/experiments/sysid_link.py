@@ -10,6 +10,7 @@ carries its unit (rpm, mV, deg/s, g). Conversion to SI happens in ../analysis/.
 import csv
 import json
 import re
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -28,8 +29,14 @@ TOPICS = {
     "imu": ["gyro_x_deg_s", "gyro_y_deg_s", "gyro_z_deg_s", "acc_x_g", "acc_y_g", "acc_z_g"],
     "att": ["qx", "qy", "qz", "qw"],
     "posvel": ["x_m", "y_m", "z_m", "vx_m_s", "vy_m_s", "vz_m_s"],
+    # Added for the estimation team (protocol section 3.3). Optional: recorded
+    # when the server's yaml file has them, never required to start a run.
+    "flow": ["flow_x_px", "flow_y_px", "squal", "outliers", "zrange_mm"],
+    "locpos": ["rx_x_m", "rx_y_m", "rx_z_m"],
+    "locquat": ["rx_qx", "rx_qy", "rx_qz", "rx_qw"],
 }
-PERIOD_MS = 10              # all four topics run at 100 Hz
+OPTIONAL_TOPICS = {"flow", "locpos", "locquat"}
+PERIOD_MS = 10              # all topics run at 100 Hz
 
 
 class SafetyStop(RuntimeError):
@@ -105,7 +112,9 @@ class Link:
 class Recorder:
     """Record log topics to memory, then to one CSV file per topic.
 
-    Rows: t_ms (the drone's clock), label, then the columns of TOPICS.
+    Rows: t_ms (the drone's clock), label, then the columns of TOPICS, then
+    pc_rx_s, the computer's clock when the sample arrived (for the radio delay
+    and loss that a filter running on the computer would see).
     `label` marks the part of the run. The computer sets it, so it can be a few
     samples late. For exact step times use the logged PWM, never the label.
     """
@@ -120,9 +129,10 @@ class Recorder:
                 link.msg_type, f"{link.cf.prefix}/{topic}",
                 lambda msg, topic=topic: self._on_data(topic, msg), 100)
         deadline = link.time() + 5
-        while not all(self.rows.values()):
+        required = [t for t in topics if t not in OPTIONAL_TOPICS]
+        while not all(self.rows[t] for t in required):
             if link.time() > deadline:
-                missing = [t for t, rows in self.rows.items() if not rows]
+                missing = [t for t in required if not self.rows[t]]
                 raise SafetyStop(f"No data on the topics {missing}. Was the server started with "
                                  "the right yaml file from config/?")
             link.sleep(0.02)
@@ -131,7 +141,7 @@ class Recorder:
         if len(msg.values) != len(TOPICS[topic]):
             raise SafetyStop(f"Topic {topic} has {len(msg.values)} values and not "
                              f"{len(TOPICS[topic])}. The yaml file and TOPICS do not match.")
-        self.rows[topic].append([msg.timestamp, self._label, *msg.values])
+        self.rows[topic].append([msg.timestamp, self._label, *msg.values, time.time()])
 
     @property
     def label(self):
@@ -149,11 +159,11 @@ class Recorder:
 
     def latest(self, topic):
         """Newest sample as a dict {column: value}."""
-        return dict(zip(["t_ms", "label"] + TOPICS[topic], self.rows[topic][-1]))
+        return dict(zip(["t_ms", "label"] + TOPICS[topic] + ["pc_rx_s"], self.rows[topic][-1]))
 
     def select(self, topic, label):
         """All samples of a topic with this label, as a list of dicts."""
-        names = ["t_ms", "label"] + TOPICS[topic]
+        names = ["t_ms", "label"] + TOPICS[topic] + ["pc_rx_s"]
         return [dict(zip(names, r)) for r in self.rows[topic] if r[1] == label]
 
     def lost_percent(self, topic):
@@ -167,7 +177,9 @@ class Recorder:
     def save(self, base):
         """Write <base>_<topic>.csv for every topic."""
         for topic, rows in self.rows.items():
-            write_csv(f"{base}_{topic}.csv", ["t_ms", "label"] + TOPICS[topic], rows)
+            if topic in OPTIONAL_TOPICS and not rows:
+                continue        # not in this yaml file
+            write_csv(f"{base}_{topic}.csv", ["t_ms", "label"] + TOPICS[topic] + ["pc_rx_s"], rows)
             print(f"Saved {len(rows)} samples of {topic} ({self.lost_percent(topic):.1f} % lost)")
 
 

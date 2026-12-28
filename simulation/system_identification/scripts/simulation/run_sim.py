@@ -4,7 +4,7 @@ It starts the REAL lab script from ../experiments/, but connects it to a simulat
 drone. So this is also the rehearsal of the script, and the files it writes have
 exactly the format of the real ones. ROS and Crazyswarm2 are not needed.
 
-Run:    python run_sim.py E5              one experiment (E1 to E9)
+Run:    python run_sim.py E5              one experiment (E1 to E10)
         python run_sim.py all             all of them, about 5 minutes
         python run_sim.py E8 --gui        watch it in the PyBullet window, in real time
         python run_sim.py E8 --params ../../results/CFB-A/params.json --config CFB-A
@@ -40,8 +40,9 @@ PLAN = {
     "E5": ("e5_motor_step", "rig", [["--series", s] for s in "12"]),
     "E6": ("e6_yaw_flight", "flight", [["--flight", f] for f in "123"]),
     "E7": ("e7_drag_flight", "flight", [["--axis", a] for a in "xyz"]),
-    "E8": ("e8_validation", "flight", [["--test", t] for t in ("hover", "step_x", "step_z", "yaw")]),
+    "E8": ("e8_validation", "flight", [["--test", t] for t in ("hover", "step_x", "step_z", "yaw", "estimation")]),
     "E9": ("e9_imu_noise", "table", [[]]),
+    "E10": ("e10_flow_deck", "flow_held", [["--part", p] for p in "AB"]),
 }
 
 
@@ -188,7 +189,8 @@ def make_world(kind, params, run_args, **kw):
         return None
     if kind == "pendulum":
         return cw.PendulumWorld(params, run_args[1], **kw)
-    return {"rig": cw.RigWorld, "flight": cw.FlightWorld, "table": cw.TableWorld}[kind](params, **kw)
+    return {"rig": cw.RigWorld, "flight": cw.FlightWorld, "table": cw.TableWorld,
+            "flow_held": cw.FlowHeldWorld}[kind](params, **kw)
 
 
 def run_experiment(name, params, config, gui=False, seed=0, extra=()):

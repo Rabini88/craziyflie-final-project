@@ -84,7 +84,7 @@ def test_constant_speed_pass():
 def test_yaml_files_match_the_scripts():
     yaml = pytest.importorskip("yaml")
     files = list((HERE.parent / "experiments" / "config").glob("*.yaml"))
-    assert len(files) == 3
+    assert len(files) == 4                                     # + crazyflies_arena_still.yaml (E11)
     for path in files:
         topics = yaml.safe_load(path.read_text())["all"]["firmware_logging"]["custom_topics"]
         for name, topic in topics.items():
