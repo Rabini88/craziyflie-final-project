@@ -28,8 +28,6 @@ The simulation does not copy the experiments. It runs the **same lab script** an
 | `simulation/` | PyBullet drone, scale rig, pendulum, `run_sim.py` | any computer, also Windows |
 | `analysis/` | recording → parameters, checks and plots | any computer, also Windows |
 
-`cf_common.py` and the `e*.py` and `s*.py` files directly in `scripts/` are the older versions that use cflib and not Crazyswarm2. This guide replaces them.
-
 ## 2. Install
 
 ### 2.1 Simulation and analysis (Windows is fine)
@@ -53,11 +51,28 @@ Crazyswarm2 needs **Ubuntu 24.04 with ROS 2 Jazzy** (or 22.04 with Humble). Its 
 
 Then, once:
 
-1. Drone firmware 2026.08 or later (protocol, section 3.3). Older versions do not log the motor speed, and the server will not start with our yaml files.
+1. Update the drone firmware (section 2.3).
 2. Put the radio address of the drone in `uri:` in the three files in `experiments/config/`.
 3. For the arena: copy `motion_capture.yaml` from Crazyswarm2 next to them, and set `type`, `hostname` and the marker positions.
 
 The lab scripts use the Python of ROS. They do not need the conda environment.
+
+### 2.3 Drone firmware (once)
+
+The drone needs firmware 2026.08 or later (protocol, section 3.3). Older versions do not log the motor speed, and the server will not start with our yaml files. The update is done with Bitcraze's program **cfclient**. These steps are for Windows.
+
+1. **Install cfclient** in its own environment, outside Google Drive. If Python 3.12 is missing: `winget install Python.Python.3.12`, then open a new PowerShell.
+
+```powershell
+py -3.12 -m venv C:\venvs\crazyflie
+C:\venvs\crazyflie\Scripts\python.exe -m pip install cfclient==2026.8.1
+```
+
+2. **Crazyradio 2.0 only, once:** hold its button while plugging it in, and copy the firmware `.uf2` file to the drive that appears ([Bitcraze tutorial](https://bitcraze.io/documentation/tutorials/getting-started-with-crazyradio-2-0)).
+3. **Radio driver:** plug the Crazyradio in normally and run [Zadig](https://zadig.akeo.ie). Select **only** the Crazyradio, choose libusb-win32 and install. If it does not work, use libusbK.
+4. **Update:** start `C:\venvs\crazyflie\Scripts\cfclient.exe`. Go to *Connect > Bootloader*, connect by radio, choose platform **cf21bl** and release 2026.08 or later, then *Program*. Keep the decks and a charged battery attached. Do not touch the drone until the status is idle.
+
+Disconnect cfclient before you start Crazyswarm2. Only one program can use the radio link.
 
 ## 3. Rehearse in PyBullet
 
