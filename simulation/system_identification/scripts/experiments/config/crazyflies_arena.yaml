@@ -1,0 +1,59 @@
+# Crazyswarm2 configuration for flights with motion capture (E7, E8).
+# Start the server with (one line, full path to this file):
+#   ros2 launch crazyflie launch.py crazyflies_yaml_file:=<path>/crazyflies_arena.yaml motion_capture_yaml_file:=<path>/motion_capture.yaml teleop:=False
+# Change `uri` to your drone. The order of `vars` must match TOPICS in
+# ../sysid_link.py. One topic holds at most 9 variables and 26 bytes.
+fileversion: 3
+
+robots:
+  cfb:
+    enabled: true
+    uri: radio://0/80/2M/E7E7E7E7E7
+    initial_position: [0.0, 0.0, 0.0]
+    type: cf21bl
+
+robot_types:
+  cf21bl:
+    motion_capture:
+      tracking: "librigidbodytracker"
+      marker: mocap_deck
+      dynamics: default
+    big_quad: false
+    battery:
+      voltage_warning: 3.6   # V
+      voltage_critical: 3.4  # V
+
+all:
+  firmware_logging:
+    enabled: true
+    default_topics:
+      status:
+        frequency: 10 # Hz
+    custom_topics:
+      motors:
+        frequency: 100 # Hz
+        vars: ["motor.m1", "motor.m2", "motor.m3", "motor.m4", "motor.m1_rpm", "motor.m2_rpm", "motor.m3_rpm", "motor.m4_rpm", "pm.vbatMV"]
+      imu:
+        frequency: 100 # Hz
+        vars: ["gyro.x", "gyro.y", "gyro.z", "acc.x", "acc.y", "acc.z"]
+      att:
+        frequency: 100 # Hz
+        vars: ["stateEstimate.qx", "stateEstimate.qy", "stateEstimate.qz", "stateEstimate.qw"]
+      posvel:
+        frequency: 100 # Hz
+        vars: ["stateEstimate.x", "stateEstimate.y", "stateEstimate.z", "stateEstimate.vx", "stateEstimate.vy", "stateEstimate.vz"]
+  firmware_params:
+    commander:
+      enHighLevel: 1
+    stabilizer:
+      estimator: 2   # Kalman
+      controller: 1  # PID, as in protocol E6
+    motorPowerSet:
+      enable: 0      # the flight controller owns the motors
+    locSrv:
+      extPosStdDev: 1.0e-3
+      extQuatStdDev: 0.5e-1
+  reference_frame: "world"
+  broadcasts:
+    num_repeats: 15
+    delay_between_repeats_ms: 1

@@ -260,13 +260,17 @@ Every experiment below has the same sections: **Goal, Background, Equipment, Set
 4. Turn the drone so that the two left feet are on the scale (Figure 2b). Record $R_l$, **3 times**.
 5. Measure the distance between the front and rear contact points, $a_x$, and between the left and right contact points, $a_y$.
 
-![Placing the drone on the scale and on the block](images/fig02_cog_on_scale.png)
+![Placing the drone on the scale and on the block|878](images/fig02_cog_on_scale.png)
 
-**Figure 2.** Placing the drone on the scale. (a) Front feet (M1, M4) on the scale. (b) Left feet (M3, M4) on the scale. Top row: top view. Bottom row: side view. A: scale. B: block. C: spirit level. The crossed circle is the center of mass (offset exaggerated).
+**Figure 2.** Placing the drone on the scale. (a) Front feet (M1, M4) on the scale. (b) Left feet (M3, M4) on the scale. Top row: top view. Bottom row: side view. A: scale. B: block. C: spirit level. The crossed circle is the center of mass (offset exaggerated). The red arrows are all the forces on the drone: its weight $mg$, the reaction of the scale ($R_f\,g$ or $R_l\,g$) and the reaction of the block ($R_b\,g$ or $R_r\,g$).
 
 **Raw data to record.** Five total masses, the component masses, three $R_f$ and three $R_l$ (all in g), and $a_x$, $a_y$ (in mm).
 
-**Data processing.** The mass is the mean of the five readings. The offsets come from a moment balance about the points resting on the block:
+**Data processing.** The mass is the mean of the five readings. The offsets come from a moment balance about the feet resting on the block. The scale readings $R$ are in grams, so the forces are $R\,g$. For Figure 2a, the reaction of the block $R_b\,g$ acts at the balance point itself, so its lever arm is zero and it drops out:
+
+$$R_b\,g\cdot 0 + R_f\,g\,a_x - m g\left(\frac{a_x}{2} + x_{CoG}\right) = 0$$
+
+Here $\frac{a_x}{2} + x_{CoG}$ is the distance from the rear feet to the center of mass. $R_b$ does not need to be measured, because the force balance gives $R_b = m - R_f$. Figure 2b is the same with $R_l$, $R_r$ and $a_y$. Solving for the offsets:
 
 $$x_{CoG} = a_x\left(\frac{R_f}{m} - \frac{1}{2}\right), \qquad y_{CoG} = a_y\left(\frac{R_l}{m} - \frac{1}{2}\right)$$
 
@@ -297,7 +301,7 @@ A positive $x_{CoG}$ means the nose is heavier, a positive $y_{CoG}$ means the l
 4. Measure the tip-to-tip diameter of the four propellers. $R_p$ is half the diameter.
 5. Repeat each measurement 3 times, preferably by two different people.
 
-![Measured and calculated distances in the top view](images/fig03_geometry_distances.png)
+![Measured and calculated distances in the top view|877](images/fig03_geometry_distances.png)
 
 **Figure 3.** (a) Measured distances: the diagonals $d_{13}$ and $d_{24}$, and the sides $s_x$ and $s_y$. (b) Calculated distances: the arm length $L_a$ and the lever arm $\ell$. $R_p$ is the propeller radius.
 
@@ -332,7 +336,7 @@ Where the formula comes from: twisting by a small angle $\theta$ tilts each thre
 - Calipers, ruler or tape measure (1 mm), spirit level, phone camera.
 - Reference body: steel rod, 6 mm diameter, 120 mm long (about 27 g). Can be changed according to the parts we have.
 
-![The three hanging positions](images/fig05_bifilar_positions.png)
+![The three hanging positions|854](images/fig05_bifilar_positions.png)
 
 **Figure 5.** The three hanging positions. A: nose up, for $I_{xx}$. B: left side up, for $I_{yy}$. C: upside down, on two Y-shaped threads, for $I_{zz}$. The threads are vertical and parallel, a distance $d$ apart, with free length $L$.
 
@@ -493,7 +497,7 @@ $$\Omega(t) = \Omega_{ss} + (\Omega_0 - \Omega_{ss})\,e^{-(t - t_0)/\tau_m}$$
 
 Fit $\Omega_0$, $\Omega_{ss}$, $t_0$ and $\tau_m$ to each step of each motor by nonlinear least squares. Fitting $t_0$ too absorbs the sampling delay.
 
-![Response to a rising step](images/fig07_motor_step.png)
+![Response to a rising step|815](images/fig07_motor_step.png)
 
 **Figure 7.** Response to a rising step (illustration). Dots: samples at 100 Hz. Line: the fit. After one time constant, 63 % of the change is complete.
 
@@ -528,7 +532,7 @@ Fit $\Omega_0$, $\Omega_{ss}$, $t_0$ and $\tau_m$ to each step of each motor by 
 5. Land, disarm and stop logging. Do **3 flights**, each with a charged battery, after one trial flight with 30° turns.
 6. Land immediately if the drone drifts more than 30 cm or the battery falls below 3.5 V.
 
-![Expected recording](images/fig09_yaw_expected.png)
+![Expected recording|892](images/fig09_yaw_expected.png)
 
 **Figure 9.** Expected recording (simulation, two cycles). Top: yaw angle. Bottom: mean speed of each pair. In a left turn M2 and M4 speed up first, then M1 and M3 speed up to stop the turn.
 

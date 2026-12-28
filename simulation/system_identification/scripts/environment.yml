@@ -1,0 +1,16 @@
+# Simulation and analysis, on Windows, Linux or Mac.
+#   conda env create -f environment.yml
+#   conda activate crazyflie-sysid
+# conda-forge is used because the pybullet package on PyPI has no Windows build.
+name: crazyflie-sysid
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12
+  - pybullet=3.25
+  - numpy
+  - scipy
+  - matplotlib
+  - pyyaml
+  - pytest
