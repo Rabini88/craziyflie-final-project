@@ -39,6 +39,8 @@ with `P = diag(1, −1, −1)`: `x_up = P x`, `v_up = P v`, `R_up = P R P`, `Ω_
 | `imu.gyro` | angular rate | rad/s, body FLU | 1 kHz | IMU model on the true state | BMI088 gyroscope |
 | `mocap.pos` | marker-body position | m, world | 100 Hz (configurable) | true position + noise (+ optional latency/outage) | Vicon/OptiTrack via `extPos`/`extPose` |
 | `mocap.quat` | marker-body attitude (only in **extPose** mode) | quaternion (x, y, z, w), body → world | 100 Hz | true attitude + noise | `extPose` |
+| `flow` (optional) | optical flow: pixels moved in x and y since the last reading, and dt | pixels, s | 100 Hz | true body velocity, height and rate + noise | Flow deck v2 (PMW3901) |
+| `tof` (optional) | distance to the floor along body z | m | 40 Hz | true height and tilt + noise | Flow deck v2 (VL53L1x) |
 | `is_flying` | true once any motor is above idle | bool | 1 kHz | motor command > 0 | firmware supervisor |
 
 Notes:
@@ -48,6 +50,10 @@ Notes:
   as on the real drone. The sim's IMU model applies them.
 * While flying, the EKF uses only `acc.z` (along the thrust axis) plus the full gyro. That is
   firmware behaviour, not a bug.
+* The Flow deck is optional: `use_flow=True` (default `False`). It can be used with any mocap
+  mode, or alone with `mocap_mode="none"`. Flow gives velocity and height, not absolute x/y, so
+  with the Flow deck alone the x/y position and yaw drift slowly. The sim assumes a flat floor at
+  z = 0, and the filter uses the firmware's default deck position (at the centre of mass).
 * Mocap mode is a setting: `extpos` (position only) or `extpose` (position + attitude).
   extPose is the recommended default: it corrects yaw immediately, while extPos leaves an initial
   yaw error uncorrected until the drone accelerates sideways.
@@ -58,6 +64,7 @@ Notes:
 |---|---|---|---|
 | `ext_pos_std` | `locSrv.extPosStdDev` | 0.01 m | R: mocap position noise std |
 | `ext_quat_std` | `locSrv.extQuatStdDev` | 4.5e-3 rad | R: mocap attitude noise std |
+| `flow_std` | `flowdeck.flowStdFixed` | 2.0 pixels | R: Flow deck flow noise std (Flow deck only) |
 | `procNoiseAcc_xy` | `kalman.pNAcc_xy` | 0.5 | Q: horizontal acceleration noise |
 | `procNoiseAcc_z` | `kalman.pNAcc_z` | 1.0 | Q: vertical acceleration noise |
 | `measNoiseGyro_rollpitch` / `_yaw` | `kalman.mNGyro_rollpitch` / `_yaw` | 0.1 | Q: gyro noise |
@@ -79,7 +86,7 @@ so swapping ground truth for the estimate is a one-line change.
 | `a` | (3,) | m/s², world, gravity removed | acceleration (optional; firmware `state.acc`) |
 | `P` | (9, 9) | SI | covariance of the EKF error state `[x(3), v_body(3), attitude error(3)]` (only with `with_covariance=True`) |
 | `pos_std` | (3,) | m | √diag of the position block of `P`: a quick "how sure am I" for navigation (optional) |
-| `valid` | bool | | False until the first mocap sample has been fused, and right after a supervisor reset |
+| `valid` | bool | | False until the first mocap sample (or, with the Flow deck, the first height reading) has been fused, and right after a supervisor reset |
 
 Update rate: the estimate is refreshed every 1 ms; the prediction step runs at 100 Hz and mocap
 corrections are applied as they arrive. Consumers read the latest value at their own rate.

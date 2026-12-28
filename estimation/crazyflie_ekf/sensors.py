@@ -122,3 +122,118 @@ class MocapModel:
         if self.dropout and self.dropout[0] <= now_ms / 1000.0 < self.dropout[1]:
             return []
         return out
+
+
+# ---------------- Flow deck v2 (optional) ----------------
+# Firmware constants (mm_flow.c, flowdeck_v1v2.c): the filter predicts the pixel count from
+# body velocity / height with these numbers, so FlowNoise.scale = 1.0 means the real sensor
+# matches the firmware's camera model exactly.
+FLOW_NPIX = 35.0                 # [pixels] across the field of view
+FLOW_THETAPIX = 0.71674          # [rad] 2*sin(42 deg / 2), 42 deg aperture
+FLOW_RESOLUTION = 0.10           # the chip reports 10x the motion pixels
+FLOW_OUTLIER_LIMIT = 100         # [pixels] driver drops a reading at or above this
+TOF_HALF_CONE = np.radians(15.0 / 2.0)   # mm_tof.c: closest point in a 15 deg cone
+TOF_MAX_RANGE = 5.0              # [m] zranger2.c drops readings at or above this
+
+
+@dataclass
+class FlowNoise:
+    """Flow deck optical flow (PMW3901) model settings.
+
+    Fields:
+        rate_hz  : float [Hz], readings per second (driver reads every 10 ms: 100 Hz).
+        flow_std : float [pixels], noise std per reading, same for x and y (raw counts).
+        scale    : float, true pixels per firmware-predicted pixel (1.0 = firmware camera model).
+        deck_pos : (3,) [m], flow sensor position from the centre of mass, body FLU.
+    """
+    rate_hz: float = 100.0
+    flow_std: float = 2.0
+    scale: float = 1.0
+    deck_pos: tuple = (0.0, 0.0, 0.0)
+
+
+class FlowModel:
+    """Optical flow readings from the true motion, as the Flow deck driver sends them.
+
+    poll() Inputs:
+        now_ms : int [ms], current time; call once per millisecond.
+        x      : (3,) [m] true position, world (floor at z = 0).
+        v      : (3,) [m/s] true velocity, world.
+        R      : (3, 3) true attitude, body -> world.
+        Omega  : (3,) [rad/s] true body rate.
+    poll() Outputs:
+        list of (dpixelx, dpixely, dt [s]) readings that arrive at this millisecond (0 or 1).
+    """
+
+    def __init__(self, noise=None, rng=None):
+        self.n = noise or FlowNoise()
+        self.rng = rng if rng is not None else np.random.default_rng(2)
+        self.period_ms = int(round(1000.0 / self.n.rate_hz))
+        self.dropout = None          # (t0_s, t1_s): no readings arrive in this window
+
+    def poll(self, now_ms, x, v, R, Omega):
+        if now_ms % self.period_ms != 0:
+            return []
+        if self.dropout and self.dropout[0] <= now_ms / 1000.0 < self.dropout[1]:
+            return []
+        R = np.asarray(R)
+        dt = self.period_ms / 1000.0
+        v_cam = R.T @ np.asarray(v) + np.cross(Omega, self.n.deck_pos)   # body frame
+        z = max(float(x[2]), 0.1)                                        # firmware saturation
+        k = self.n.scale * dt * FLOW_NPIX / FLOW_THETAPIX / FLOW_RESOLUTION
+        px = k * (v_cam[0] * R[2, 2] / z - Omega[1])
+        py = k * (v_cam[1] * R[2, 2] / z + Omega[0])
+        px, py = np.round(np.array([px, py]) + self.rng.normal(0.0, self.n.flow_std, 2))
+        if abs(px) >= FLOW_OUTLIER_LIMIT or abs(py) >= FLOW_OUTLIER_LIMIT:
+            return []
+        return [(float(px), float(py), dt)]
+
+
+@dataclass
+class TofNoise:
+    """Flow deck height sensor (VL53L1x) model settings.
+
+    Fields:
+        rate_hz   : float [Hz], readings per second (driver reads every 25 ms: 40 Hz).
+        std_scale : float, noise std as a multiple of the driver's own model (firmware.tof_std_dev:
+                    2.5 mm at 2.5 m, 0.2 m at 4 m). 1.0 = the real sensor matches that model.
+        bias      : float [m], constant offset on every reading.
+    """
+    rate_hz: float = 40.0
+    std_scale: float = 1.0
+    bias: float = 0.0
+
+
+class TofModel:
+    """Height readings along the body z axis, as the Flow deck v2 driver sends them.
+
+    poll() Inputs:
+        now_ms : int [ms], current time; call once per millisecond.
+        x      : (3,) [m] true position, world (floor at z = 0).
+        R      : (3, 3) true attitude, body -> world.
+    poll() Outputs:
+        list of distances [m] that arrive at this millisecond (0 or 1).
+    """
+
+    def __init__(self, noise=None, rng=None):
+        from .firmware import tof_std_dev
+        self._std = tof_std_dev
+        self.n = noise or TofNoise()
+        self.rng = rng if rng is not None else np.random.default_rng(3)
+        self.period_ms = int(round(1000.0 / self.n.rate_hz))
+        self.dropout = None          # (t0_s, t1_s): no readings arrive in this window
+
+    def poll(self, now_ms, x, R):
+        if now_ms % self.period_ms != 0:
+            return []
+        if self.dropout and self.dropout[0] <= now_ms / 1000.0 < self.dropout[1]:
+            return []
+        tilt = np.arccos(np.clip(np.asarray(R)[2, 2], -1.0, 1.0))
+        if tilt >= np.pi / 2:
+            return []
+        d = max(float(x[2]), 0.0) / np.cos(max(tilt - TOF_HALF_CONE, 0.0))
+        d += self.n.bias + self.rng.normal(0.0, self.n.std_scale * self._std(d))
+        d = round(d, 3)                               # the driver works in whole mm
+        if d >= TOF_MAX_RANGE or d < 0.0:
+            return []
+        return [d]

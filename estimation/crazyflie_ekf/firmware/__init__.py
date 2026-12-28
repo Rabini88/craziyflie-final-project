@@ -2,7 +2,8 @@
 The real Crazyflie EKF (firmware C code), driven from Python in the firmware's own units.
 
 Every line of filter math runs in the firmware's C code (kalman_core.c, mm_position.c,
-mm_pose.c from bitcraze/crazyflie-firmware, commit d794c5c), compiled into the `cffirmware`
+mm_pose.c, and for the Flow deck mm_flow.c and mm_tof.c, from bitcraze/crazyflie-firmware,
+commit d794c5c), compiled into the `cffirmware`
 Python module by build_cffirmware.sh. This file only re-creates the *scheduling* that the
 firmware's FreeRTOS task does in estimator_kalman.c, which can't be compiled on a PC:
 
@@ -10,7 +11,7 @@ firmware's FreeRTOS task does in estimator_kalman.c, which can't be compiled on 
         IMU samples go into the sub-samplers (averaging)
         if 10 ms have passed: kalmanCorePredict(averaged acc, averaged gyro)
         kalmanCoreAddProcessNoise()
-        apply any queued mocap measurements (extPos or extPose)
+        apply any queued measurements (mocap extPos/extPose, Flow deck flow and height)
         kalmanCoreFinalize()
         reset the filter if the state is out of bounds (kalman_supervisor.c)
         kalmanCoreExternalizeState() -> state_t (what the controller reads)
@@ -42,6 +43,16 @@ GRAVITY = 9.81
 PREDICT_RATE_HZ = 100                 # PREDICTION_UPDATE_INTERVAL_MS = 10 in estimator_kalman.c
 EXT_POS_STD_DEV = 0.01                # locSrv.extPosStdDev default [m]
 EXT_QUAT_STD_DEV = 4.5e-3             # locSrv.extQuatStdDev default [rad]
+FLOW_STD_FIXED = 2.0                  # flowdeck.flowStdFixed default [pixels], flowdeck_v1v2.c
+
+
+def tof_std_dev(distance):
+    """Height sensor (VL53L1x) noise std [m] that the Flow deck v2 driver sends with each
+    reading (zranger2.c): 2.5 mm at 2.5 m, growing exponentially to 0.2 m at 4 m."""
+    exp_point_a, exp_std_a, exp_point_b, exp_std_b = 2.5, 0.0025, 4.0, 0.2
+    coeff = math.log(exp_std_b / exp_std_a) / (exp_point_b - exp_point_a)
+    return exp_std_a * (1.0 + math.exp(coeff * (distance - exp_point_a)))
+
 
 # Tunable knobs (fields of kalmanCoreParams_t) -> the firmware param you'd set on the real drone
 PARAM_NAMES = {
@@ -71,13 +82,15 @@ class FirmwareEKF:
                        PARAM_NAMES), e.g. {"procNoiseAcc_xy": 1.0}. Others keep firmware defaults.
         ext_pos_std  : float [m], mocap position noise std used in updates (R).
         ext_quat_std : float [rad], mocap attitude noise std used in extPose updates (R).
+        flow_std     : float [pixels], Flow deck flow noise std used in flow updates (R),
+                       the drone's flowdeck.flowStdFixed.
         start_ms     : int [ms], time of the first step().
     Assumptions:
         step() is called exactly once per millisecond, like the firmware task.
     """
 
     def __init__(self, params=None, ext_pos_std=EXT_POS_STD_DEV, ext_quat_std=EXT_QUAT_STD_DEV,
-                 start_ms=0):
+                 flow_std=FLOW_STD_FIXED, start_ms=0):
         self.params = cf.kalmanCoreParams_t()
         cf.kalmanCoreDefaultParams(self.params)
         for k, v in (params or {}).items():
@@ -86,6 +99,7 @@ class FirmwareEKF:
             setattr(self.params, k, float(v))
         self.ext_pos_std = ext_pos_std
         self.ext_quat_std = ext_quat_std
+        self.flow_std = flow_std
 
         self.core = cf.kalmanCoreData_t()
         self.acc_sub = cf.Axis3fSubSampler_t()
@@ -98,6 +112,7 @@ class FirmwareEKF:
         self.next_predict_ms = start_ms
         self.state = cf.state_t()
         self._acc_latest = cf.Axis3f()
+        self._gyro_latest = cf.Axis3f()     # deg/s, used by the flow update (estimator_kalman.c)
         self._pending = []
         self.n_resets = 0
 
@@ -109,6 +124,7 @@ class FirmwareEKF:
         cf.axis3fSubSamplerAccumulate(self.acc_sub, a)
         cf.axis3fSubSamplerAccumulate(self.gyro_sub, w)
         self._acc_latest = a
+        self._gyro_latest = w
 
     def add_ext_pos(self, pos):
         """Queue a mocap position [m], world frame (extPos). Applied in the next step()."""
@@ -117,6 +133,16 @@ class FirmwareEKF:
     def add_ext_pose(self, pos, quat_xyzw):
         """Queue a mocap pose (extPose): position [m] + attitude quaternion (x, y, z, w)."""
         self._pending.append(("pose", np.asarray(pos, float), np.asarray(quat_xyzw, float)))
+
+    def add_flow(self, dpixelx, dpixely, dt):
+        """Queue a Flow deck flow reading: accumulated pixels in x and y since the last reading
+        (raw PMW3901 counts, after the driver's axis flip) over dt [s]."""
+        self._pending.append(("flow", (float(dpixelx), float(dpixely), float(dt)), None))
+
+    def add_tof(self, distance):
+        """Queue a Flow deck height reading [m] along the body z axis. Its noise std is set
+        the way the driver does it (tof_std_dev)."""
+        self._pending.append(("tof", float(distance), None))
 
     # ---------------- the 1 kHz loop ----------------
     def step(self, quad_is_flying):
@@ -132,7 +158,17 @@ class FirmwareEKF:
         cf.kalmanCoreAddProcessNoise(self.core, self.params, now)
 
         for kind, pos, quat in self._pending:
-            if kind == "pos":
+            if kind == "flow":
+                m = cf.flowMeasurement_t()
+                m.dpixelx, m.dpixely, m.dt = pos
+                m.stdDevX = m.stdDevY = self.flow_std
+                cf.kalmanCoreUpdateWithFlow(self.core, m, self._gyro_latest)
+            elif kind == "tof":
+                m = cf.tofMeasurement_t()
+                m.distance = pos
+                m.stdDev = tof_std_dev(pos)
+                cf.kalmanCoreUpdateWithTof(self.core, m)
+            elif kind == "pos":
                 m = cf.positionMeasurement_t()
                 m.x, m.y, m.z = (float(v) for v in pos)
                 m.stdDev = self.ext_pos_std
@@ -217,4 +253,5 @@ class FirmwareEKF:
 # Old name, kept so earlier scripts keep working.
 CrazyflieEKF = FirmwareEKF
 
-__all__ = ["FirmwareEKF", "cf", "PARAM_NAMES", "GRAVITY", "EXT_POS_STD_DEV", "EXT_QUAT_STD_DEV"]
+__all__ = ["FirmwareEKF", "cf", "PARAM_NAMES", "GRAVITY", "EXT_POS_STD_DEV", "EXT_QUAT_STD_DEV",
+           "FLOW_STD_FIXED", "tof_std_dev"]

@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .firmware import FirmwareEKF, GRAVITY, EXT_POS_STD_DEV, EXT_QUAT_STD_DEV
+from .firmware import FirmwareEKF, GRAVITY, EXT_POS_STD_DEV, EXT_QUAT_STD_DEV, FLOW_STD_FIXED
 from .rotations import quat_xyzw_to_rot
 
 MOCAP_MODES = ("extpose", "extpos", "none")
@@ -31,8 +31,8 @@ class EstimatorOutput:
         P       : ndarray (9, 9) or None, covariance of the EKF error state
                   [x(3) m, v_body(3) m/s, attitude error(3) rad]. Only filled if requested.
         pos_std : ndarray (3,) [m], 1-sigma position uncertainty (sqrt of diag(P)[0:3]).
-        valid   : bool, False until the first mocap sample has been fused, and right after a
-                  supervisor reset.
+        valid   : bool, False until the first mocap sample (or, with the Flow deck, the first
+                  height reading) has been fused, and right after a supervisor reset.
     """
     t: float
     x: np.ndarray
@@ -57,6 +57,10 @@ class CrazyflieEKF:
                        (e.g. {"procNoiseAcc_xy": 1.0}); see firmware.PARAM_NAMES.
         ext_pos_std  : float [m], mocap position noise std (R). Firmware default 0.01.
         ext_quat_std : float [rad], mocap attitude noise std (R). Firmware default 4.5e-3.
+        use_flow     : bool, True if the drone carries a Flow deck (optical flow + height
+                       sensor). Default False. Works with any mocap_mode, including "none".
+        flow_std     : float [pixels], flow noise std (R), the drone's flowdeck.flowStdFixed.
+                       Firmware default 2.0. Only used when use_flow is True.
         initial_position : (3,) [m], optional starting guess (else origin, 100 m uncertain in x/y).
         initial_yaw  : float [rad], optional starting yaw guess (0 = facing +x).
         with_covariance : bool, if True each output carries the full 9x9 P (slower).
@@ -64,6 +68,8 @@ class CrazyflieEKF:
     Use, once per millisecond:
         ekf.add_imu(acc, gyro)                 # specific force [m/s^2], rate [rad/s], body FLU
         ekf.add_mocap(pos, quat)               # whenever a mocap sample arrives (e.g. 100 Hz)
+        ekf.add_flow(dpx, dpy, dt)             # Flow deck only: each flow reading (100 Hz)
+        ekf.add_tof(distance)                  # Flow deck only: each height reading (40 Hz)
         est = ekf.step(is_flying)              # -> EstimatorOutput
 
     Assumptions:
@@ -77,7 +83,7 @@ class CrazyflieEKF:
 
     def __init__(self, mocap_mode="extpose", params=None, ext_pos_std=EXT_POS_STD_DEV,
                  ext_quat_std=EXT_QUAT_STD_DEV, initial_position=None, initial_yaw=0.0,
-                 with_covariance=False):
+                 with_covariance=False, use_flow=False, flow_std=FLOW_STD_FIXED):
         if mocap_mode not in MOCAP_MODES:
             raise ValueError(f"mocap_mode must be one of {MOCAP_MODES}, got {mocap_mode!r}")
         p = dict(params or {})
@@ -87,10 +93,12 @@ class CrazyflieEKF:
             p.setdefault("initialZ", float(initial_position[2]))
         p.setdefault("initialYaw", float(initial_yaw))
         self.mocap_mode = mocap_mode
+        self.use_flow = bool(use_flow)
         self.with_covariance = with_covariance
-        self.fw = FirmwareEKF(p, ext_pos_std=ext_pos_std, ext_quat_std=ext_quat_std)
+        self.fw = FirmwareEKF(p, ext_pos_std=ext_pos_std, ext_quat_std=ext_quat_std,
+                              flow_std=flow_std)
         self._gyro = np.zeros(3)
-        self._mocap_seen = mocap_mode == "none"
+        self._mocap_seen = self._valid_without_measurements()
         self._resets_seen = 0
 
     # ---------------- inputs ----------------
@@ -125,6 +133,31 @@ class CrazyflieEKF:
             self.fw.add_ext_pos(pos)
         self._mocap_seen = True
 
+    def add_flow(self, dpixelx, dpixely, dt):
+        """One Flow deck optical flow reading, fused at the next step(). Ignored if use_flow
+        is False.
+
+        Inputs:
+            dpixelx, dpixely : float [pixels], raw PMW3901 counts accumulated since the last
+                               reading, in the driver's axes (what flowdeck_v1v2.c sends).
+            dt               : float [s], time since the last reading (0.01 at 100 Hz).
+        """
+        if self.use_flow:
+            self.fw.add_flow(dpixelx, dpixely, dt)
+
+    def add_tof(self, distance):
+        """One Flow deck height reading, fused at the next step(). Ignored if use_flow is False.
+
+        Inputs:
+            distance : float [m], distance to the floor along the body z axis.
+        """
+        if self.use_flow:
+            self.fw.add_tof(distance)
+            self._mocap_seen = True
+
+    def _valid_without_measurements(self):
+        return self.mocap_mode == "none" and not self.use_flow
+
     # ---------------- the 1 kHz tick ----------------
     def step(self, is_flying):
         """Advance the filter by 1 ms and return the new estimate (EstimatorOutput)."""
@@ -132,7 +165,7 @@ class CrazyflieEKF:
         reset_now = self.fw.n_resets != self._resets_seen
         if reset_now:
             self._resets_seen = self.fw.n_resets
-            self._mocap_seen = self.mocap_mode == "none"
+            self._mocap_seen = self._valid_without_measurements()
         return self.output()
 
     def output(self):

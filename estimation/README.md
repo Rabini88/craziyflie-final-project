@@ -71,15 +71,24 @@ and `swig`. The compiled module lands in `estimation/crazyflie_ekf/firmware/buil
 | `simple_simulation/` (Sayaka, branch) | z-down | `ctrl.update(s, ref)` with a `State` | Build a `State(x=e.x, v=e.v, R=e.R, W=e.Omega)` from the estimate. |
 | Navigation / planners | z-up | (none yet) | Read `x`, `v`, and `pos_std` for replanning or safety margins. To agree, see `INTERFACE.md` section 6. |
 
+## Flow deck (optional)
+
+If the drone carries a Flow deck, pass `use_flow=True` (default `False`). `SimEstimator` then also
+makes optical flow (100 Hz) and height (40 Hz) readings from the true state and fuses them with
+the firmware's own flow and height updates. It works with or without mocap:
+`SimEstimator(mocap_mode="none", use_flow=True)` is Flow deck only. It assumes a flat floor at
+z = 0. Feeding readings yourself: `CrazyflieEKF(use_flow=True)`, then `ekf.add_flow(dpx, dpy, dt)`
+and `ekf.add_tof(distance)`. Details: [`INTERFACE.md`](INTERFACE.md).
+
 ## What is in this folder
 
 | Path | What it is | Inputs | Outputs |
 |---|---|---|---|
 | `INTERFACE.md` | The contract with control and navigation: inputs, outputs, frames, units, open questions | | |
-| `crazyflie_ekf/estimator.py` | `CrazyflieEKF`: the firmware EKF with SI units | IMU acc [m/s²] + gyro [rad/s] every 1 ms; mocap pos [m] (+ quat) at ~100 Hz; `is_flying` | `EstimatorOutput`: `x, v, q, R, Omega, a, pos_std, valid` (+ `P`) |
-| `crazyflie_ekf/adapter.py` | `SimEstimator`: the plug for simulators. Makes sensor readings from truth and runs the EKF | true `x, v, R, Omega` each sim step (whole ms), `is_flying`, frame z-up or z-down | `EstimatorOutput` in the sim's frame |
-| `crazyflie_ekf/sensors.py` | IMU model (BMI088-like noise, firmware 80/30 Hz low-pass) and mocap model (noise, rate, latency, dropouts) | true state | IMU sample, mocap samples |
-| `crazyflie_ekf/firmware/` | `FirmwareEKF`: drives the compiled C code in the firmware's units and 1 kHz order (predict at 100 Hz, Q every 1 ms, updates, finalize, supervisor). Plus the build script and our small bindings patch | acc [g], gyro [deg/s], mocap | firmware `state_t`, internal `S` (9) and `P` (9×9) |
+| `crazyflie_ekf/estimator.py` | `CrazyflieEKF`: the firmware EKF with SI units | IMU acc [m/s²] + gyro [rad/s] every 1 ms; mocap pos [m] (+ quat) at ~100 Hz; optional Flow deck flow [pixels] at 100 Hz and height [m] at 40 Hz; `is_flying` | `EstimatorOutput`: `x, v, q, R, Omega, a, pos_std, valid` (+ `P`) |
+| `crazyflie_ekf/adapter.py` | `SimEstimator`: the plug for simulators. Makes sensor readings from truth and runs the EKF | true `x, v, R, Omega` each sim step (whole ms), `is_flying`, frame z-up or z-down, `use_flow` | `EstimatorOutput` in the sim's frame |
+| `crazyflie_ekf/sensors.py` | IMU model (BMI088-like noise, firmware 80/30 Hz low-pass) mocap model (noise, rate, latency, dropouts), and the optional Flow deck v2 models: optical flow (PMW3901) and height (VL53L1x) | true state | IMU sample, mocap samples, flow and height readings |
+| `crazyflie_ekf/firmware/` | `FirmwareEKF`: drives the compiled C code in the firmware's units and 1 kHz order (predict at 100 Hz, Q every 1 ms, updates, finalize, supervisor). Plus the build script and our small bindings patch | acc [g], gyro [deg/s], mocap, flow, height | firmware `state_t`, internal `S` (9) and `P` (9×9) |
 | `crazyflie_ekf/rotations.py` | quaternion ↔ DCM, z-down ↔ z-up | | |
 | `examples/` | Team code flying on the estimate (se3 helix, PyBullet) | | printed errors + a plot |
 
@@ -90,6 +99,6 @@ Tuning knobs (Q and R) use the firmware's own parameter names; the list is `firm
 * The default mocap R (`ext_pos_std` 1 cm) is pessimistic for a 1 mm mocap: tuning it is the next step, ideally on real flight logs.
 * No IMU bias states in the firmware filter; the sensor models have no bias by default.
 * `SimEstimator` holds the true state constant between sim steps and gets acceleration by finite difference of velocity unless you pass `accel_world`.
-* The sensor noise levels in `ImuNoise` and `MocapNoise` are datasheet guesses until we record the real drone.
+* The sensor noise levels in `ImuNoise`, `MocapNoise`, `FlowNoise` and `TofNoise` are datasheet or firmware-default guesses until we record the real drone. The Flow deck is assumed to be v2.
 
 How the filter works, results so far, and alternative estimators: [`APPROACHES.md`](APPROACHES.md). Next steps: [`TODO.md`](TODO.md).
