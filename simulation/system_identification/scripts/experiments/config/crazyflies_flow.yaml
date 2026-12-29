@@ -42,6 +42,9 @@ all:
       posvel:
         frequency: 100 # Hz
         vars: ["stateEstimate.x", "stateEstimate.y", "stateEstimate.z", "stateEstimate.vx", "stateEstimate.vy", "stateEstimate.vz"]
+      flow:          # added for estimation: Flow deck readings (protocol 3.3, E6, E10)
+        frequency: 100 # Hz
+        vars: ["motion.deltaX", "motion.deltaY", "motion.squal", "motion.outlierCount", "range.zrange"]
   firmware_params:
     commander:
       enHighLevel: 1

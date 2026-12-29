@@ -21,7 +21,7 @@ def main(argv=None):
                        "hand, s1_stop_test.py passed today.", "SPIN")
     base = sl.run_base("E5", args.config, f"series{args.series}")
     link = sl.Link()
-    rec = sl.Recorder(link, ["motors"])
+    rec = sl.Recorder(link, ["motors", "imu"])  # imu: vibration noise for estimation
     status = "stopped"
     try:
         with sl.MotorOverride(link, rec) as motors:

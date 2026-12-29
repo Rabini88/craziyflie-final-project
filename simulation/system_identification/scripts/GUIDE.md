@@ -9,7 +9,7 @@ This folder turns every experiment of [`../experiment_protocols.md`](../experime
 
 ```mermaid
 flowchart LR
-    exp["experiments/<br/>lab scripts E1 to E9"]
+    exp["experiments/<br/>lab scripts E1 to E10"]
     exp -->|"Crazyswarm2, radio"| drone["Real drone"]
     exp -->|"run_sim.py"| sim["PyBullet drone"]
     drone --> data["data/"]
@@ -97,6 +97,7 @@ What each simulation does:
 | E4, E5 | The drone is upside down on a post on a scale. PWM and battery voltage give the motor speeds. |
 | E6, E7, E8 | Free flight with the model of protocol section 2.3, including motor lag and drag. |
 | E9 | Only sensor noise. The noise level is invented. |
+| E10 | Only the Flow deck, held by hand at the heights of the labels. A rough flow model, only to check that the files are written. |
 
 Default parameters come from the literature table of the protocol, and the center of mass is invented. After the lab, fly the simulation with our values:
 
@@ -130,8 +131,10 @@ ros2 launch crazyflie launch.py crazyflies_yaml_file:=$HOME/<repo>/simulation/sy
 | E5 | `e5_motor_step.py --config CFB-A --series 1`, then `2` | bench | on |
 | E6 | `e6_yaw_flight.py --config CFB-A --flight 0 --angle 30`, then `--flight 1`, `2`, `3` | flow | on, flies |
 | E7 | `e7_drag_flight.py --config CFB-A --axis x`, then `y`, `z` | arena | on, flies |
-| E8 | `e8_validation.py --config CFB-A --test hover`, then `step_x`, `step_z`, `yaw` | arena (flow in the lab) | on, flies |
-| E9 | `e9_imu_noise.py --config CFB-A` | bench | on, not turning |
+| E8 | `e8_validation.py --config CFB-A --test hover`, then `step_x`, `step_z`, `yaw`, then `estimation` twice (with `ros2 bag record /poses`) | arena (flow in the lab) | on, flies |
+| E9 | `e9_imu_noise.py --config CFB-A --minutes 30` | bench | on, not turning |
+| E10 | `e10_flow_deck.py --config CFB-A --part A` (lab day), `--part B` (with mocap and `ros2 bag record /poses`) | flow (A), arena (B) | on, not turning, held by hand |
+| E11 | `e9_imu_noise.py --config CFB-A --name E11 --minutes 6` (with `ros2 bag record /poses`) | arena_still | on, not turning |
 
 `CFB-A` is the configuration name of protocol section 3.2. For the arena file, replace `mocap:=False` with `motion_capture_yaml_file:=<full path>/motion_capture.yaml`.
 
