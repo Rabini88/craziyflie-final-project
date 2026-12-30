@@ -17,8 +17,8 @@ def main(argv=None):
     parser = sl.add_config_arg(argparse.ArgumentParser(description=__doc__))
     parser.add_argument("--series", required=True, type=int)
     args = parser.parse_args(argv)
-    sl.console.confirm("PROPELLERS WILL SPIN for about 26 s. Glasses on, rig fixed, pull cord in "
-                       "hand, s1_stop_test.py passed today.", "SPIN")
+    sl.console.confirm("PROPELLERS WILL SPIN for about 26 s. Glasses on, rig fixed, one person "
+                       "at Ctrl+C, s1_stop_test.py passed today.", "SPIN")
     base = sl.run_base("E5", args.config, f"series{args.series}")
     link = sl.Link()
     rec = sl.Recorder(link, ["motors", "imu"])  # imu: vibration noise for estimation

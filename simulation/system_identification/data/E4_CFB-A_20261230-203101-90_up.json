@@ -1,0 +1,12 @@
+{
+  "experiment": "E4",
+  "config": "CFB-A",
+  "status": "ok",
+  "source": "crazyswarm2",
+  "saved_at": "2026-12-30T20:34:15",
+  "sweep": "up",
+  "R0_start_g": 0.0,
+  "R0_end_g": 0.0,
+  "temp_C": 27.0,
+  "pressure_hPa": 1013.25
+}

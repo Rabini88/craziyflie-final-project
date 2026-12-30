@@ -151,6 +151,7 @@ class World:
         self.rotors, self.battery = Rotors(params), Battery()
         self.vbat = self.battery.open_voltage
         self.pwm = np.zeros(4)
+        self.heartbeat, self._guard = 0, None       # automatic stop, see guard()
         self.override, self.override_pwm = 0, 0     # motorPowerSet.enable and .m1
         self.armed = False
         self.gyro = np.zeros(3)                     # true body rates, rad/s
@@ -173,6 +174,7 @@ class World:
         while self.steps < target:
             while self.events and self.events[0][0] <= self.t:
                 heapq.heappop(self.events)[2]()
+            self.guard()
             if self.override:
                 self.pwm = np.full(4, float(self.override_pwm))
             elif not self.armed:
@@ -183,6 +185,20 @@ class World:
             self.publish()
         if self.gui:
             time.sleep(max(0.0, self.t - sim_started - (time.time() - started)))
+
+    def guard(self):
+        """The automatic stop of our firmware (motor_guard.h)."""
+        if not self.override:
+            self._guard = None
+            return
+        if self._guard is None:
+            self._guard = {"start": self.t, "beat": self.heartbeat, "beat_t": self.t, "high": 0.0}
+        g = self._guard
+        if self.heartbeat != g["beat"]:
+            g["beat"], g["beat_t"] = self.heartbeat, self.t
+        g["high"] += self.dt * (self.override_pwm > 56000)
+        if self.t - g["beat_t"] > 0.5 or self.t - g["start"] > 30 or g["high"] > 4:
+            self.override = 0
 
     def spin_rotors(self):
         self.rotors.step(self.pwm, self.vbat, self.dt)

@@ -63,7 +63,8 @@ class SimDrone:
         self.world.schedule(self.world.rng.uniform(0.010, 0.030), action)
 
     def setParam(self, name, value):
-        attribute = {"motorPowerSet.enable": "override", "motorPowerSet.m1": "override_pwm"}.get(name)
+        attribute = {"motorPowerSet.enable": "override", "motorPowerSet.m1": "override_pwm",
+                     "motorGuard.hb": "heartbeat"}.get(name)
         if attribute:
             self._send(lambda: setattr(self.world, attribute, int(value)))
         elif name != "kalman.resetEstimation":

@@ -1,0 +1,45 @@
+{
+  "experiment": "E4",
+  "config": "CFB-A",
+  "status": "R0 drift",
+  "source": "crazyswarm2",
+  "saved_at": "2026-12-30T21:20:51",
+  "sweep": "up",
+  "R0_start_g": 0.0,
+  "R0_end_g": 0.41,
+  "temp_C": 27.0,
+  "pressure_hPa": 1013.25,
+  "start_rpm": [
+    [
+      2661,
+      2766,
+      2578,
+      2294
+    ],
+    [
+      2663,
+      2723,
+      2627,
+      2315
+    ],
+    [
+      2663,
+      2741,
+      2650,
+      2358
+    ],
+    [
+      2661,
+      2765,
+      2640,
+      2360
+    ],
+    [
+      2650,
+      2740,
+      2601,
+      2358
+    ]
+  ],
+  "note": "At 21:12 M4 turned at 1960 RPM at the slow start (2280 RPM before), and that try was stopped. The drone was then handled and M4 looked at (nothing found, motor cold). In this run M4 was normal again: about 2300 to 2360 RPM at the slow start. Run with the --m4-slow limits, which were not needed."
+}

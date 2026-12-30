@@ -1,0 +1,44 @@
+[WARN] [1798656494.467042874] [crazyflie_server]: [cfb] Received unrequested data for block: 0
+[WARN] [1798656494.468655174] [crazyflie_server]: [cfb] Received unrequested data for block: 1
+[INFO] [1798656494.470357999] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798656494.472057722] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798656494.473821023] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798656494.475552266] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798656494.477264058] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798656494.478992363] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798656494.480710980] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798656494.482427147] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798656494.484135596] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798656494.485868411] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798656494.487634669] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798656494.489361685] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798656494.491094253] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798656494.492817107] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798656494.494476045] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798656494.496199593] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798656494.497917097] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798656494.499626410] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798656494.501352781] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798656494.503069152] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798656494.504799595] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798656494.506446065] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798656494.507280652] [crazyflie_server]: [cfb] Requesting parameters...
+[INFO] [1798656494.513274082] [crazyflie_server]: [cfb] Param TOC: 328 entries with CRC 2422735176
+[INFO] [1798656494.513348535] [crazyflie_server]: [cfb] Param TOC: found cache.
+[INFO] [1798656494.515927749] [crazyflie_server]: [cfb] reqParamTOC: 0.050100 s (328 params)
+[INFO] [1798656494.515950678] [crazyflie_server]: [cfb] Update parameter "commander.enHighLevel" to 1
+[INFO] [1798656494.515956261] [crazyflie_server]: [cfb] Update parameter "motorPowerSet.enable" to 0
+[INFO] [1798656494.515959788] [crazyflie_server]: [cfb] Update parameter "stabilizer.controller" to 1
+[INFO] [1798656494.515962761] [crazyflie_server]: [cfb] Update parameter "stabilizer.estimator" to 2
+[INFO] [1798656494.515970594] [crazyflie_server]: [cfb] ref frame: world
+[INFO] [1798656494.521649004] [crazyflie_server]: [cfb] Log TOC: 574 entries with CRC 4286428164
+[INFO] [1798656494.521708747] [crazyflie_server]: [cfb] Log TOC: found cache.
+[INFO] [1798656494.522110998] [crazyflie_server]: [cfb] Logging to imu at 100 Hz
+[INFO] [1798656494.528563552] [crazyflie_server]: [cfb] Logging to motors at 100 Hz
+[INFO] [1798656494.535514467] [crazyflie_server]: [cfb] Logging to /status at 10 Hz
+[INFO] [1798656494.542397968] [crazyflie_server]: [cfb] Requesting memories...
+[INFO] [1798656494.545396922] [crazyflie_server]: [cfb] Memories: 6
+[INFO] [1798656494.757127294] [crazyflie_server]: [cfb] Update parameter "motorPowerSet.enable" to 0
+[WARN] [1798656495.465916118] [crazyflie_server]: [cfb] last latency update: 1.002517 s
+[INFO] [1798656496.912885242] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798656498.226123892] [rclcpp]: signal_handler(SIGINT/SIGTERM)

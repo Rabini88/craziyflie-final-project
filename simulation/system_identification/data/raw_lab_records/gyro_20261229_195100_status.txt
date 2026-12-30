@@ -1,0 +1,6 @@
+19:51:00 saving to /home/user1/crazyflie_gyro_logs/gyro_20261229_195100.csv
+19:51:02 connected
+19:51:04 self-test: passed
+19:51:09 499 rows, battery 3.88 V, last row 0.0 s ago
+19:52:09 6504 rows, battery 3.88 V, last row 0.0 s ago
+19:52:19 stopped, 7465 rows saved in /home/user1/crazyflie_gyro_logs/gyro_20261229_195100.csv

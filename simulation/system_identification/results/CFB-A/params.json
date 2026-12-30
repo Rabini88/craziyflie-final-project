@@ -1,0 +1,110 @@
+{
+  "k_F": {
+    "value": 3.860370417581429e-08,
+    "ci95": 1.5696931678710518e-09,
+    "unit": "N s^2/rad^2",
+    "n": 2,
+    "experiment": "E4",
+    "date": "2026-12-30",
+    "source": "measurement"
+  },
+  "c_0": {
+    "value": 295.75391757723105,
+    "ci95": 34.217059315854556,
+    "unit": "rad/s",
+    "n": 72,
+    "experiment": "E4",
+    "date": "2026-12-30",
+    "source": "measurement"
+  },
+  "c_1": {
+    "value": 609.028025692861,
+    "ci95": 15.474643156827039,
+    "unit": "rad/(s V)",
+    "n": 72,
+    "experiment": "E4",
+    "date": "2026-12-30",
+    "source": "measurement"
+  },
+  "c_0_M1": {
+    "value": 322.11925868047774,
+    "ci95": 39.06792311244827,
+    "unit": "rad/s",
+    "n": 18,
+    "experiment": "E4",
+    "date": "2026-12-30",
+    "source": "measurement"
+  },
+  "c_1_M1": {
+    "value": 598.4254464361277,
+    "ci95": 17.668443201469604,
+    "unit": "rad/(s V)",
+    "n": 18,
+    "experiment": "E4",
+    "date": "2026-12-30",
+    "source": "measurement"
+  },
+  "c_0_M2": {
+    "value": 321.1255145030934,
+    "ci95": 40.535297229126776,
+    "unit": "rad/s",
+    "n": 18,
+    "experiment": "E4",
+    "date": "2026-12-30",
+    "source": "measurement"
+  },
+  "c_1_M2": {
+    "value": 611.4714683009809,
+    "ci95": 18.33206220576676,
+    "unit": "rad/(s V)",
+    "n": 18,
+    "experiment": "E4",
+    "date": "2026-12-30",
+    "source": "measurement"
+  },
+  "c_0_M3": {
+    "value": 314.1171917762982,
+    "ci95": 38.22202209232429,
+    "unit": "rad/s",
+    "n": 18,
+    "experiment": "E4",
+    "date": "2026-12-30",
+    "source": "measurement"
+  },
+  "c_1_M3": {
+    "value": 614.8033229475361,
+    "ci95": 17.285885006985914,
+    "unit": "rad/(s V)",
+    "n": 18,
+    "experiment": "E4",
+    "date": "2026-12-30",
+    "source": "measurement"
+  },
+  "c_0_M4": {
+    "value": 225.6537053490513,
+    "ci95": 47.805088454207564,
+    "unit": "rad/s",
+    "n": 18,
+    "experiment": "E4",
+    "date": "2026-12-30",
+    "source": "measurement"
+  },
+  "c_1_M4": {
+    "value": 611.4118650868005,
+    "ci95": 21.619820630425764,
+    "unit": "rad/(s V)",
+    "n": 18,
+    "experiment": "E4",
+    "date": "2026-12-30",
+    "source": "measurement"
+  },
+  "rho_lab": {
+    "value": 1.176036263352386,
+    "ci95": 0.0,
+    "unit": "kg/m^3",
+    "n": 1,
+    "experiment": "E4",
+    "date": "2026-12-30",
+    "source": "measurement"
+  }
+}

@@ -1,0 +1,189 @@
+diff --git a/src/drivers/interface/motor_guard.h b/src/drivers/interface/motor_guard.h
+new file mode 100644
+index 0000000..a090414
+--- /dev/null
++++ b/src/drivers/interface/motor_guard.h
+@@ -0,0 +1,64 @@
++/**
++ * Automatic stop for the direct motor commands (motorPowerSet.enable != 0).
++ * Added for the E4/E5 thrust rig. Not part of the Bitcraze firmware.
++ *
++ * Disarming, the emergency stop and a lost radio do not end the direct motor
++ * commands. This guard does. It switches them off when
++ *   1. motorGuard.hb has not changed for GUARD_HB_MS (radio, server or script lost)
++ *   2. one run lasts longer than GUARD_RUN_MS
++ *   3. the command is above GUARD_HIGH_PWM for longer than GUARD_HIGH_MS in one run
++ * Pure C without firmware includes, so that it can be tested on a computer.
++ */
++#pragma once
++#include <stdbool.h>
++#include <stdint.h>
++
++#define GUARD_HB_MS     500
++#define GUARD_RUN_MS    30000
++#define GUARD_HIGH_MS   4000
++#define GUARD_HIGH_PWM  56000
++
++enum { GUARD_OK = 0, GUARD_NO_HEARTBEAT = 1, GUARD_RUN_TOO_LONG = 2, GUARD_HIGH_TOO_LONG = 3 };
++
++typedef struct {
++  bool running;
++  uint8_t lastHb;
++  uint32_t hbTick, startTick, lastTick, highMs;
++} motorGuard_t;
++
++/** Call every control loop. Returns GUARD_OK, or the reason to stop now. */
++static inline uint8_t motorGuardUpdate(motorGuard_t *g, bool enabled, uint8_t hb,
++                                       uint16_t highestPwm, uint32_t nowMs)
++{
++  if (!enabled) {
++    g->running = false;
++    return GUARD_OK;
++  }
++  if (!g->running) {
++    g->running = true;
++    g->lastHb = hb;
++    g->hbTick = g->startTick = g->lastTick = nowMs;
++    g->highMs = 0;
++  }
++  if (hb != g->lastHb) {
++    g->lastHb = hb;
++    g->hbTick = nowMs;
++  }
++  if (highestPwm > GUARD_HIGH_PWM) {
++    g->highMs += nowMs - g->lastTick;
++  }
++  g->lastTick = nowMs;
++
++  uint8_t reason = GUARD_OK;
++  if (nowMs - g->hbTick > GUARD_HB_MS) {
++    reason = GUARD_NO_HEARTBEAT;
++  } else if (nowMs - g->startTick > GUARD_RUN_MS) {
++    reason = GUARD_RUN_TOO_LONG;
++  } else if (g->highMs > GUARD_HIGH_MS) {
++    reason = GUARD_HIGH_TOO_LONG;
++  }
++  if (reason != GUARD_OK) {
++    g->running = false;
++  }
++  return reason;
++}
+diff --git a/src/drivers/src/motors.c b/src/drivers/src/motors.c
+index 8d8e64c..1c221fc 100644
+--- a/src/drivers/src/motors.c
++++ b/src/drivers/src/motors.c
+@@ -42,6 +42,7 @@
+ #include "stm32fxxx.h"
+ 
+ #include "motors.h"
++#include "motor_guard.h"
+ #include "pm.h"
+ #include "debug.h"
+ #include "power_distribution.h"
+@@ -698,6 +699,61 @@ void motorsBurstDshot()
+ 
+ #endif
+ 
++// Automatic stop of the direct motor commands, see motor_guard.h
++static motorGuard_t guard;
++static uint8_t guardHb;          // the script changes it all the time
++static uint8_t guardTrip;        // why the last run was stopped by the guard
++static uint32_t guardRunMs;      // length of the last run
++static uint32_t guardSpinDownMs; // from "off" until all four motors reported 0 RPM
++static bool guardSpinningDown;
++static uint32_t guardOffTick;
++
++static void motorGuardRun(void)
++{
++  const uint32_t now = T2M(xTaskGetTickCount());
++  const bool wasRunning = guard.running;
++  const uint32_t start = guard.startTick;
++  uint16_t highest = 0;
++  for (int i = 0; i < NBR_OF_MOTORS; i++)
++  {
++    if (motorPowerSet[i] > highest)
++    {
++      highest = motorPowerSet[i];
++    }
++  }
++
++  const uint8_t reason = motorGuardUpdate(&guard, motorSetEnable != 0, guardHb, highest, now);
++  if (reason != GUARD_OK)
++  {
++    motorSetEnable = 0;
++    guardTrip = reason;
++  }
++
++  if (!wasRunning && guard.running)
++  {
++    guardTrip = GUARD_OK;
++    guardRunMs = 0;
++    guardSpinDownMs = 0;
++    guardSpinningDown = false;
++  }
++  if (wasRunning && !guard.running)
++  {
++    guardRunMs = now - start;
++    guardSpinningDown = true;
++    guardOffTick = now;
++  }
++#ifdef CONFIG_MOTORS_ESC_PROTOCOL_DSHOT_BIDIRECTIONAL
++  if (guardSpinningDown)
++  {
++    guardSpinDownMs = now - guardOffTick;
++    if (guardSpinDownMs > 20 && motorRPMs[0] == 0 && motorRPMs[1] == 0 && motorRPMs[2] == 0 && motorRPMs[3] == 0)
++    {
++      guardSpinningDown = false;
++    }
++  }
++#endif
++}
++
+ // Ithrust is thrust mapped for 65536 <==> max thrust
+ void motorsSetRatio(uint32_t id, uint16_t ithrust)
+ {
+@@ -706,6 +762,11 @@ void motorsSetRatio(uint32_t id, uint16_t ithrust)
+ 
+     uint16_t ratio = ithrust;
+ 
++    if (id == MOTOR_M1)
++    {
++      motorGuardRun();
++    }
++
+     // Override ratio in case of motorSetEnable
+     if (motorSetEnable == 1)
+     {
+@@ -1055,6 +1116,32 @@ PARAM_ADD_CORE(PARAM_UINT16, m4, &motorPowerSet[3])
+ 
+ PARAM_GROUP_STOP(motorPowerSet)
+ 
++/**
++ * Automatic stop of the direct motor commands, see motor_guard.h
++ */
++PARAM_GROUP_START(motorGuard)
++/**
++ * @brief Heartbeat. Must change at least every 500 ms while motorPowerSet.enable is not 0
++ */
++PARAM_ADD(PARAM_UINT8, hb, &guardHb)
++PARAM_GROUP_STOP(motorGuard)
++
++LOG_GROUP_START(motorGuard)
++/**
++ * @brief Why the last run was stopped: 0 = by command, 1 = no heartbeat, 2 = run too long, 3 = high power too long
++ */
++LOG_ADD(LOG_UINT8, trip, &guardTrip)
++/**
++ * @brief Length of the last run [ms]
++ */
++LOG_ADD(LOG_UINT32, runMs, &guardRunMs)
++/**
++ * @brief Time from switching off until all four motors reported 0 RPM [ms]
++ */
++LOG_ADD(LOG_UINT32, spinDownMs, &guardSpinDownMs)
++LOG_GROUP_STOP(motorGuard)
++
++
+ /**
+  * Motor output related log variables.
+  */

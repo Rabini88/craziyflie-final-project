@@ -123,7 +123,7 @@ ros2 launch crazyflie launch.py crazyflies_yaml_file:=$HOME/<repo>/simulation/sy
 | Order | Command (`python3 ...`) | Yaml file | Propellers |
 | --- | --- | --- | --- |
 | Check | `s0_check.py` (add `--flight` for the flight files) | any | any |
-| Stop test, every day | `s1_stop_test.py` | bench | **OFF** |
+| Stop test, every day | `s1_stop_test.py` (PWM 7000, lowest speed) | bench | on, turning slowly |
 | E1 | `e1_mass_cog.py --config CFB-A` | no drone | - |
 | E2 | `e2_geometry.py --config CFB-A` | no drone | - |
 | E3 | `e3_pendulum.py --config CFB-A --position rod`, then `A`, `B`, `C` | bench | on, not turning |
@@ -144,7 +144,7 @@ ros2 launch crazyflie launch.py crazyflies_yaml_file:=$HOME/<repo>/simulation/sy
 | --- | --- |
 | Ctrl+C in the **script** terminal, E4 or E5 | The script stops the motors and checks the logged PWM. |
 | Ctrl+C in the script terminal, in flight | The drone lands. A second Ctrl+C cuts the motors and it falls. |
-| Radio or server lost, E4 or E5 | **The motors keep turning.** Pull the battery cord. |
+| Radio or server lost, E4 or E5 | The drone stops the motors by itself after 0.5 s (automatic stop in our firmware). **Not with the standard firmware.** |
 | Radio or server lost, in flight | The drone keeps hovering until the battery is low. Be ready to catch it. |
 
 Never close the server terminal while motors turn. In E4 and E5 the `/all/emergency` command does not help either (protocol, section 3.1).

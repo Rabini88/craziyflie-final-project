@@ -1,0 +1,147 @@
+[WARN] [1798654278.097003921] [crazyflie_server]: [cfb] Received unrequested data for block: 1
+[WARN] [1798654278.097332865] [crazyflie_server]: [cfb] Received unrequested data for block: 3
+[INFO] [1798654278.100303239] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.102419041] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.103660623] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.106004255] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.107708650] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.109444586] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.111536703] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.112604144] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.114306831] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.115854149] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.117590530] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.119554708] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.120926639] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.122838500] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.124097788] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.125796021] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.127478823] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.129443577] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.130815865] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.132736769] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.134028177] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.135722558] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.137437907] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.139385761] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.140647994] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.142486410] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.144114154] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.145828983] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.147525511] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.149196725] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.150813610] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.153076017] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.154305077] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.156464102] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.157565921] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.159293385] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.160855525] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.162550076] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.164355975] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.166305033] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.167637265] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.169425809] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.170960899] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.172633276] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.174279179] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.175822949] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.177547443] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.179222437] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.181233616] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.182641016] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.184359958] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.186027478] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.188139861] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.189496533] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.190981427] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.192614830] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.194186927] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.195800235] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.196666346] [crazyflie_server]: [cfb] Requesting parameters...
+[INFO] [1798654278.198393554] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654278.202727183] [crazyflie_server]: [cfb] Param TOC: 328 entries with CRC 2422735176
+[INFO] [1798654278.202827241] [crazyflie_server]: [cfb] Param TOC: found cache.
+[INFO] [1798654278.205512328] [crazyflie_server]: [cfb] reqParamTOC: 0.111106 s (328 params)
+[INFO] [1798654278.205537879] [crazyflie_server]: [cfb] Update parameter "commander.enHighLevel" to 1
+[INFO] [1798654278.205543357] [crazyflie_server]: [cfb] Update parameter "motorPowerSet.enable" to 0
+[INFO] [1798654278.205547121] [crazyflie_server]: [cfb] Update parameter "stabilizer.controller" to 1
+[INFO] [1798654278.205550579] [crazyflie_server]: [cfb] Update parameter "stabilizer.estimator" to 2
+[INFO] [1798654278.205558459] [crazyflie_server]: [cfb] ref frame: world
+[INFO] [1798654278.211567898] [crazyflie_server]: [cfb] Log TOC: 574 entries with CRC 4286428164
+[INFO] [1798654278.211605162] [crazyflie_server]: [cfb] Log TOC: found cache.
+[INFO] [1798654278.211744341] [crazyflie_server]: [cfb] Logging to imu at 100 Hz
+[INFO] [1798654278.218050919] [crazyflie_server]: [cfb] Logging to motors at 100 Hz
+[INFO] [1798654278.224548574] [crazyflie_server]: [cfb] Logging to /status at 10 Hz
+[INFO] [1798654278.231349394] [crazyflie_server]: [cfb] Requesting memories...
+[INFO] [1798654278.234170491] [crazyflie_server]: [cfb] Memories: 6
+[INFO] [1798654278.676476778] [crazyflie_server]: [cfb] Update parameter "motorPowerSet.enable" to 0
+[INFO] [1798654278.976606520] [crazyflie_server]: [cfb] Update parameter "motorPowerSet.m1" to 0
+[INFO] [1798654279.076711691] [crazyflie_server]: [cfb] Update parameter "motorPowerSet.enable" to 2
+[INFO] [1798654279.076791803] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 1
+[WARN] [1798654279.094501163] [crazyflie_server]: [cfb] last latency update: 1.002342 s
+[INFO] [1798654279.177004349] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 2
+[INFO] [1798654279.277576268] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 3
+[INFO] [1798654279.377784984] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 4
+[INFO] [1798654279.478220112] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 5
+[INFO] [1798654279.578473343] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 6
+[INFO] [1798654279.678765116] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 7
+[INFO] [1798654279.779034326] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 8
+[INFO] [1798654279.879302676] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 9
+[INFO] [1798654279.979590681] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 10
+[INFO] [1798654280.079963666] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 11
+[INFO] [1798654280.180262278] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 12
+[INFO] [1798654280.280531076] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 13
+[INFO] [1798654280.380874462] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 14
+[INFO] [1798654280.481143154] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 15
+[INFO] [1798654280.581450098] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 16
+[INFO] [1798654280.681718221] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 17
+[INFO] [1798654280.782026469] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 18
+[INFO] [1798654280.882252655] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 19
+[INFO] [1798654280.982682383] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 20
+[INFO] [1798654281.083175793] [crazyflie_server]: [cfb] Update parameter "motorPowerSet.m1" to 0
+[INFO] [1798654281.083225761] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 21
+[INFO] [1798654281.177494473] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654281.183460803] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 22
+[INFO] [1798654281.283671581] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 23
+[INFO] [1798654281.384181550] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 24
+[INFO] [1798654281.484452553] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 25
+[INFO] [1798654281.584800326] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 26
+[INFO] [1798654281.685124639] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 27
+[INFO] [1798654281.785375278] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 28
+[INFO] [1798654281.885639712] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 29
+[INFO] [1798654281.986000349] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 30
+[INFO] [1798654282.086122288] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 31
+[INFO] [1798654282.186475913] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 32
+[INFO] [1798654282.286735798] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 33
+[INFO] [1798654282.387110086] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 34
+[INFO] [1798654282.487590793] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 35
+[INFO] [1798654282.587829487] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 36
+[INFO] [1798654282.688207717] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 37
+[INFO] [1798654282.788420556] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 38
+[INFO] [1798654282.888709091] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 39
+[INFO] [1798654282.989163071] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 40
+[INFO] [1798654283.089830920] [crazyflie_server]: [cfb] Update parameter "motorPowerSet.m1" to 0
+[INFO] [1798654283.089867875] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 41
+[INFO] [1798654283.190162095] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 42
+[INFO] [1798654283.290505642] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 43
+[INFO] [1798654283.390715552] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 44
+[INFO] [1798654283.491095325] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 45
+[INFO] [1798654283.591394512] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 46
+[INFO] [1798654283.691479350] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 47
+[INFO] [1798654283.791732942] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 48
+[INFO] [1798654283.891902408] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 49
+[INFO] [1798654283.992217476] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 50
+[INFO] [1798654284.092535274] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 51
+[INFO] [1798654284.158463278] [crazyflie_server]: [cfb] ESTKALMAN: State out of bounds, resetting
+[INFO] [1798654284.192853526] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 52
+[INFO] [1798654284.293263296] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 53
+[INFO] [1798654284.393551358] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 54
+[INFO] [1798654284.493836475] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 55
+[INFO] [1798654284.593994656] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 56
+[INFO] [1798654284.694320352] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 57
+[INFO] [1798654284.794500282] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 58
+[INFO] [1798654284.894946612] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 59
+[INFO] [1798654284.995276623] [crazyflie_server]: [cfb] Update parameter "motorGuard.hb" to 60
+[INFO] [1798654285.096273336] [crazyflie_server]: [cfb] Update parameter "motorPowerSet.enable" to 0
+[INFO] [1798654286.973461047] [rclcpp]: signal_handler(SIGINT/SIGTERM)

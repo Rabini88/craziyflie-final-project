@@ -1,0 +1,22 @@
+{
+  "logconfig": {
+    "logblock": {
+      "name": "Flow_motion",
+      "period": 10,
+      "variables": [
+        {
+          "name": "motion.deltaX",
+          "type": "TOC",
+          "stored_as": "int16_t",
+          "fetch_as": "int16_t"
+        },
+        {
+          "name": "motion.deltaY",
+          "type": "TOC",
+          "stored_as": "int16_t",
+          "fetch_as": "int16_t"
+        }
+      ]
+    }
+  }
+}

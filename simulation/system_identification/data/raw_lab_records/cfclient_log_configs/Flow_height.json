@@ -1,0 +1,16 @@
+{
+  "logconfig": {
+    "logblock": {
+      "name": "Flow_height",
+      "period": 20,
+      "variables": [
+        {
+          "name": "range.zrange",
+          "type": "TOC",
+          "stored_as": "uint16_t",
+          "fetch_as": "uint16_t"
+        }
+      ]
+    }
+  }
+}

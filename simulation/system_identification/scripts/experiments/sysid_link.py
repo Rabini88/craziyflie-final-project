@@ -19,6 +19,8 @@ SOURCE = "crazyswarm2"      # run_sim.py changes it to "simulation"
 
 RPM_INVALID = 65535         # the firmware's marker for "no RPM value"
 VBAT_MIN_MV = 3300          # stop limit under load, protocol section 3.1
+HEARTBEAT = "motorGuard.hb"  # parameter of our firmware with the automatic stop
+HEARTBEAT_S = 0.1           # the drone stops the motors after 0.5 s without a change
 ARMED_BIT = 2               # Status.SUPERVISOR_INFO_IS_ARMED
 
 # Columns of each log topic, in the order of the variables in config/*.yaml.
@@ -189,15 +191,24 @@ class MotorOverride:
     WARNING: while motorPowerSet.enable is not 0, neither disarming, nor the
     emergency stop, nor losing the radio, nor closing the Crazyswarm2 server
     stops the motors. Leaving the `with` block (also by Ctrl+C or an error) sets
-    it back to 0 and checks the logged PWM. If that fails, only the battery pull
-    cord works.
+    it back to 0 and checks the logged PWM.
+
+    The independent stop is in our own firmware (motorGuard): the drone switches
+    the motors off when the heartbeat sent by hold() stops for 0.5 s (lost radio,
+    server or script), after 30 s, or after 4 s above PWM 56000. This class
+    refuses to start on a firmware without it.
     """
 
     def __init__(self, link, recorder):
         self._link, self._rec = link, recorder
         self.running = False
+        self._beat, self._beat_time, self._on_time = 0, 0.0, 0.0
+        self._watch = None
 
     def __enter__(self):
+        known = getattr(self._link.cf, "paramTypeDict", None)
+        if known is not None and HEARTBEAT not in known:
+            raise SafetyStop("This firmware has no automatic stop (motorGuard). Do not run the motors.")
         ensure_motors_off(self._link, self._rec)
         return self
 
@@ -208,10 +219,18 @@ class MotorOverride:
             except KeyboardInterrupt:
                 print("Still stopping the motors ...")   # impatient Ctrl+C
 
+    def heartbeat(self):
+        """Tell the drone that the script is alive, at most every HEARTBEAT_S."""
+        now = self._link.time()
+        if now - self._beat_time >= HEARTBEAT_S:
+            self._beat, self._beat_time = (self._beat + 1) % 256, now
+            self._link.cf.setParam(HEARTBEAT, self._beat)
+
     def command(self, pwm):
         """Send the same command (0 to 65535) to all four motors."""
         self._link.cf.setParam("motorPowerSet.m1", int(pwm))
         if not self.running:
+            self._on_time = self._link.time()
             self.running = True        # before sending: from here a stop is needed
             self._link.sleep(0.1)       # m1 must arrive before enable
             self._link.cf.setParam("motorPowerSet.enable", 2)
@@ -228,18 +247,22 @@ class MotorOverride:
                 self.running = False
                 return
         print("\a\n" + "!" * 62
-              + "\n!!! STOP NOT CONFIRMED. PULL THE BATTERY CORD NOW.        !!!\n"
+              + "\n!!! STOP NOT CONFIRMED. UNPLUG THE CRAZYRADIO, STAY CLEAR. !!!\n"
               + "!" * 62)
 
     def hold(self, seconds):
         """Wait, and raise SafetyStop on low battery, dead motor or lost link."""
         end = self._link.time() + seconds
         bad_since = None
-        watch = Silence(self._link, self._rec, "motors")
+        # One watch for the whole run: many short holds must also notice 0.5 s of silence.
+        watch = self._watch = self._watch or Silence(self._link, self._rec, "motors")
         while self._link.time() < end:
+            self.heartbeat()
             self._link.sleep(min(0.02, max(0.001, end - self._link.time())))
             watch.check()
             sample = self._rec.latest("motors")
+            if self._link.time() - self._on_time > 0.7 and all(sample[f"pwm{i}"] == 0 for i in range(1, 5)):
+                raise SafetyStop("The drone switched the motors off by itself (automatic stop).")
             if 0 < sample["vbat_mV"] < VBAT_MIN_MV:
                 raise SafetyStop(f"Battery low under load: {sample['vbat_mV']:.0f} mV.")
             speeds = [sample[f"n{i}_rpm"] for i in range(1, 5)]
@@ -266,12 +289,17 @@ class Silence:
 
 
 def ensure_motors_off(link, recorder):
-    """Turn the override off and check that the motors get no command."""
+    """Turn the override off, and check that fresh data arrives and the motors get no command."""
     link.cf.setParam("motorPowerSet.enable", 0)
-    recorder.flush()
+    recorder.flush()                    # old messages can wait in the queue, so count only after this
+    for topic in recorder.rows:
+        seen = len(recorder.rows[topic])
+        link.sleep(0.3)
+        if topic not in OPTIONAL_TOPICS and len(recorder.rows[topic]) - seen < 10:
+            raise SafetyStop(f"No fresh {topic} data from the drone. The motors were not started.")
     sample = recorder.latest("motors")
     if any(sample[f"pwm{i}"] != 0 for i in range(1, 5)):
-        raise SafetyStop("The motors get a command although nothing was started. Pull the battery.")
+        raise SafetyStop("The motors get a command although nothing was started. Stay clear.")
 
 
 # --------------------------------------------------------------------------

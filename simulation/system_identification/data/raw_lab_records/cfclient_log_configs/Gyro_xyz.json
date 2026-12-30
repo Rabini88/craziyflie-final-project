@@ -1,0 +1,28 @@
+{
+  "logconfig": {
+    "logblock": {
+      "name": "Gyro_xyz",
+      "period": 10,
+      "variables": [
+        {
+          "name": "gyro.x",
+          "type": "TOC",
+          "stored_as": "float",
+          "fetch_as": "float"
+        },
+        {
+          "name": "gyro.y",
+          "type": "TOC",
+          "stored_as": "float",
+          "fetch_as": "float"
+        },
+        {
+          "name": "gyro.z",
+          "type": "TOC",
+          "stored_as": "float",
+          "fetch_as": "float"
+        }
+      ]
+    }
+  }
+}

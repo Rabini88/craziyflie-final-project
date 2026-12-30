@@ -1,0 +1,80 @@
+{
+    // Run buttons for the lab scripts. Pick one in "Run and Debug" (Ctrl+Shift+D)
+    // and press the green triangle or F5. They all go through run_safely.py, because
+    // VS Code's Stop button kills a script at once, before it can stop the motors.
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "1. S0 health check (no motors)",
+            "type": "debugpy", "request": "launch", "noDebug": true, "subProcess": false,
+            "python": "/usr/bin/python3", "console": "integratedTerminal",
+            "program": "${workspaceFolder}/.vscode/run_safely.py", "args": ["s0"]
+        },
+        {
+            "name": "2. Slow spin: check only (no motors)",
+            "type": "debugpy", "request": "launch", "noDebug": true, "subProcess": false,
+            "python": "/usr/bin/python3", "console": "integratedTerminal",
+            "program": "${workspaceFolder}/.vscode/run_safely.py", "args": ["check"]
+        },
+        {
+            "name": "3. Slow spin: MOTORS TURN for 3 s (asks for SPIN)",
+            "type": "debugpy", "request": "launch", "noDebug": true, "subProcess": false,
+            "python": "/usr/bin/python3", "console": "integratedTerminal",
+            "program": "${workspaceFolder}/.vscode/run_safely.py", "args": ["spin"]
+        },
+        {
+            "name": "4. STOP the motors",
+            "type": "debugpy", "request": "launch", "noDebug": true, "subProcess": false,
+            "python": "/usr/bin/python3", "console": "integratedTerminal",
+            "program": "${workspaceFolder}/.vscode/run_safely.py", "args": ["stop"]
+        },
+        {
+            "name": "5. S1 stop test: MOTORS TURN slowly (asks for SPIN)",
+            "type": "debugpy", "request": "launch", "noDebug": true, "subProcess": false,
+            "python": "/usr/bin/python3", "console": "integratedTerminal",
+            "program": "${workspaceFolder}/.vscode/run_safely.py", "args": ["s1"]
+        },
+        {
+            "name": "6. Motor comparison: MOTORS TURN up to PWM 30000 (asks for SPIN)",
+            "type": "debugpy", "request": "launch", "noDebug": true, "subProcess": false,
+            "python": "/usr/bin/python3", "console": "integratedTerminal",
+            "program": "${workspaceFolder}/.vscode/run_safely.py", "args": ["compare"]
+        },
+        {
+            "name": "7. E4 sweep UP: MOTORS TURN up to PWM 55000 (asks for SPIN)",
+            "type": "debugpy", "request": "launch", "noDebug": true, "subProcess": false,
+            "python": "/usr/bin/python3", "console": "integratedTerminal",
+            "program": "${workspaceFolder}/.vscode/run_safely.py", "args": ["e4up"]
+        },
+        {
+            "name": "8. E4 sweep DOWN: MOTORS TURN from PWM 55000 (asks for SPIN)",
+            "type": "debugpy", "request": "launch", "noDebug": true, "subProcess": false,
+            "python": "/usr/bin/python3", "console": "integratedTerminal",
+            "program": "${workspaceFolder}/.vscode/run_safely.py", "args": ["e4down"]
+        },
+        {
+            "name": "9. E4 SPOKEN sweep UP, SAVES DATA: MOTORS TURN up to PWM 55000 (asks for SPIN)",
+            "type": "debugpy", "request": "launch", "noDebug": true, "subProcess": false,
+            "python": "/usr/bin/python3", "console": "integratedTerminal",
+            "program": "${workspaceFolder}/.vscode/run_safely.py", "args": ["e4autoup"]
+        },
+        {
+            "name": "10. E4 SPOKEN sweep DOWN, SAVES DATA: MOTORS TURN from PWM 55000 (asks for SPIN)",
+            "type": "debugpy", "request": "launch", "noDebug": true, "subProcess": false,
+            "python": "/usr/bin/python3", "console": "integratedTerminal",
+            "program": "${workspaceFolder}/.vscode/run_safely.py", "args": ["e4autodown"]
+        },
+        {
+            "name": "11. E4: type in the scale readings of a spoken sweep (no motors)",
+            "type": "debugpy", "request": "launch", "noDebug": true, "subProcess": false,
+            "python": "/usr/bin/python3", "console": "integratedTerminal",
+            "program": "${workspaceFolder}/experiments/e4_add_readings.py", "args": ["--config", "CFB-A"]
+        },
+        {
+            "name": "12. DEMO ONLY, saves nothing: spoken sweep, MOTORS TURN up to PWM 55000 (asks for SPIN)",
+            "type": "debugpy", "request": "launch", "noDebug": true, "subProcess": false,
+            "python": "/usr/bin/python3", "console": "integratedTerminal",
+            "program": "${workspaceFolder}/.vscode/run_safely.py", "args": ["e4demo"]
+        }
+    ]
+}
